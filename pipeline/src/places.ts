@@ -369,6 +369,38 @@ export const REGIONS: Record<string, Region> = {
     // faded edge, the villages and Kraków's edge around them fade out
     outline: { relations: [2662713, 449696] },
   },
+  brussels: {
+    title: "Brussels",
+    origin: { lat: 50.846725, lon: 4.352551, h: 0 }, // Grand-Place (centre of OSM way 3517898)
+    // ENE: the Pentagon's main axes run ~20–35° (Rue Royale 19°, the central boulevards 33°) and ~108° (Rue de la Loi),
+    // so 70° shows two façades of every block; the upper town and the eastern communes rise behind the centre, the
+    // Senne valley and the canal lie in front
+    headingDeg: 70,
+    country: "Belgium",
+    // the 19 communes of the Brussels-Capital Region (OSM admin_level 8, bilingual names as tagged)
+    municipalities: [
+      "Bruxelles - Brussel", "Anderlecht", "Auderghem - Oudergem", "Berchem-Sainte-Agathe - Sint-Agatha-Berchem",
+      "Etterbeek", "Evere", "Forest - Vorst", "Ganshoren", "Ixelles - Elsene", "Jette", "Koekelberg",
+      "Molenbeek-Saint-Jean - Sint-Jans-Molenbeek", "Saint-Gilles - Sint-Gillis",
+      "Saint-Josse-ten-Noode - Sint-Joost-ten-Node", "Schaerbeek - Schaarbeek", "Uccle - Ukkel",
+      "Watermael-Boitsfort - Watermaal-Bosvoorde", "Woluwe-Saint-Lambert - Sint-Lambrechts-Woluwe",
+      "Woluwe-Saint-Pierre - Sint-Pieters-Woluwe",
+    ],
+    boundariesFrom: "extract", // every commune lies well inside the Belgium extract
+    credits: [
+      "Map data © OpenStreetMap contributors",
+      "Terrain: Copernicus DEM © DLR, Airbus DS",
+    ],
+    osmExtract: "https://download.geofabrik.de/europe/belgium-latest.osm.pbf",
+    geoidM: 45.41, // EGM2008 at the Grand-Place (PROJ cs2cs EPSG:4326+3855 -> 4979: 45.406 m)
+    groundH: 65, // lower town ~20 m a.s.l. + geoid (the upper town ~70 m, the south-east ~120 m)
+    // heightBase unset: the height pass's -100…555 m ellipsoid holds the Senne (~58 m), the Forêt de Soignes (~170 m)
+    // and the towers (Tour du Midi, 150 m over ~65 m)
+    // OSM buildings (gabled or hipped from roof:shape, heights from height/building:levels) and crowns from land cover
+    look: "styled",
+    // the Brussels-Capital Region (OSM relation 54094, admin_level 4): the union of its 19 communes
+    outline: { relations: [54094] },
+  },
 };
 
 export const CITIES: Record<string, City> = {
@@ -377,6 +409,7 @@ export const CITIES: Record<string, City> = {
   zagreb: { title: "Zagreb", region: "zagreb", center: [45.8131, 15.9772], widthM: 3000 },
   wieliczka: { title: "Wieliczka", region: "wieliczka", center: [49.9825, 20.0585], widthM: 2000 },
   krakow: { title: "Kraków", region: "wieliczka", center: [50.0585, 19.9365], widthM: 1600 },
+  brussels: { title: "Brussels", region: "brussels", center: [50.8467, 4.3525], widthM: 2000 },
 };
 
 export const DEFAULT_CITY = "tel-aviv-yafo";
