@@ -24,7 +24,7 @@ the site is Astro + OpenSeadragon.
    assembly are global: a change shows up in every region on its next run. A new look feature is a field of the
    style presets (`pipeline/src/styles.ts`) whose value in the existing presets keeps their look; a data reader
    goes behind the region's `sources`. Check it on another region's test patch (`rothschild`, `schlossplatz`,
-   `jelacic`, Wieliczka's) pixel for pixel.
+   `jelacic`, Wieliczka's, `grand-place`) pixel for pixel.
 6. **Never delete `data/derived/`** (renders, height passes and, above all, paintings: hours of image
    generation each) or `data/web-state/` (what is published). `data/web/` is only the unpublished cache.
    After painting, `npm run archive -- <region>` (README "Archive"); only the user decides to free local space,
@@ -54,10 +54,11 @@ the site is Astro + OpenSeadragon.
   never one for the other). `"styled"` (`STYLED` in `page/renderer.ts`; Zagreb too, as the input its painter
   repaints): buildings as meshes with roofs, facade and roof materials, hillshade, ink outlines, ambient
   occlusion, paper grain, species-coloured crowns, styled streets and rails. Without a 3D source, OSM footprints
-  are built as meshes (gabled or hipped from `roof:shape`, heights from `height`/`building:levels`) and tree
+  are built as meshes (gabled or hipped from `roof:shape`, heights from `height`/`building:levels`; a preset's
+  `osmRoofs` gables untagged homes and old-town blocks too, where OSM rarely tags roofs: Brussels) and tree
   crowns are generated from OSM land cover, as Zagreb does for what its model lacks, so a new styled city looks
   finished without painting. Variants of the styled look are presets in `pipeline/src/styles.ts` (`style`:
-  "stuttgart", the default, also Zagreb's; "poland", Wieliczka). A region is then **styled** (Stuttgart: the render
+  "stuttgart", the default, also Zagreb's; "poland", Wieliczka; "brussels"). A region is then **styled** (Stuttgart: the render
   is the map, a few patches and landmarks painted; Wieliczka), **painted** (Zagreb: every window repainted by an
   image model, the styled render wherever one isn't) or both. Tel Aviv keeps the plain render its painting was
   made from.
@@ -113,10 +114,10 @@ Optional, from the worked examples:
 
 | Field | What it does | Example |
 |---|---|---|
-| `sources` | data source set (above); unset = OSM only | `"lgl"`, `"zg3d"` |
-| `osmExtract` | Geofabrik extract instead of Overpass | Stuttgart, Zagreb |
+| `sources` | data source set (above); unset = OSM only | `"lgl"`, `"zg3d"`, `"bxl"` (one extra layer on OSM) |
+| `osmExtract` | Geofabrik extract instead of Overpass | Stuttgart, Zagreb, Brussels |
 | `adminLevels`, `boundariesFrom` | border overlay levels; read borders from the extract | Stuttgart `["6","8"]`, Zagreb `["9"]` + `"extract"` |
-| `outline` | map shape: OSM boundary relations + boxes (airport), optional `clip`; only tiles inside are fetched and rendered, the edge fades along it | Stuttgart, Zagreb |
+| `outline` | map shape: OSM boundary relations + boxes (airport), optional `clip`; only tiles inside are fetched and rendered, the edge fades along it | Stuttgart, Zagreb, Brussels (one region relation) |
 | `heightBase` | the height pass stores 655 m above `heightBase - 100`: raise it in hilly regions so valleys and towers fit; clip the outline where the ground climbs out of range | Stuttgart 250, Zagreb 200 |
 | `airport` | airliners on final; with `ground` they taxi, park and take off | Stuttgart (with ground), Zagreb |
 | `airfield` | light aircraft: departures, arrivals, circuits | Stuttgart (Pattonville) |
@@ -129,7 +130,7 @@ switched on by region id in `map.ts`).
 
 **`places.ts` city**: `title`, `region`, `center`, `widthM` (opening view).
 
-**`areas.ts`**: start with a ~1 km test patch (`rothschild`, `schlossplatz`, `jelacic`), then cover the city in
+**`areas.ts`**: start with a ~1 km test patch (`rothschild`, `schlossplatz`, `jelacic`, `grand-place`), then cover the city in
 overlapping areas of ≤ ~150 km² (bigger ones run out of memory in `scene`/`render`; split tall strips).
 
 **New data sources** go behind the region's `sources` in `fetch.ts`, `ground.ts` and `scene.ts`, with a
