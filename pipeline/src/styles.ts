@@ -139,6 +139,14 @@ export interface StylePreset {
    *  along the building axis closer to east-west, north-light glazing on their steep side (most big halls are built
    *  so; neither LoD2 nor OSM records it). 0: off. */
   sawtoothRoofs: number;
+  /**
+   * Roofs of OSM buildings without `roof:shape` (scene.ts osmMesh, regions without a 3D source): homes and old-town
+   * blocks up to `maxHeight` m tall and `maxArea` m² get a gabled roof on any outline, not only on four-cornered
+   * houses; its ridge runs along the walls not shared with a neighbour (along the street on a row of terraced houses),
+   * else along the footprint's length. Pitched roofs are dark slate for a `slate` share of them, brown or red tile
+   * otherwise. null: gabled only on four-cornered houses, sheds and barns, as Zagreb fills its model's gaps.
+   */
+  osmRoofs: { maxHeight: number; maxArea: number; slate: number } | null;
 }
 
 /** Polish town plaster: mostly white, ecru and beige, some sand, pale yellow, salmon and grey, a little old pale green. */
@@ -150,7 +158,7 @@ const PL_HOMES = [
 ];
 
 /** Stuttgart (the first styled region): contact shadows only. */
-const STUTTGART: StylePreset = { castShadow: null, walls: null, monumental: [], eaves: { overhang: 0.4, verge: 0.25, gutters: false }, creaseInk: 0.55, eavesShadow: true, sawtoothRoofs: 10000, trunks: false, streetDetail: true, lawns: false, richTrees: false, bushes: false, bridgeDetail: true, bridgeAbutments: true, bridgeParapets: "outer", powerLines: true, playgrounds: true, waterDetail: true, parkedCars: true, barriers: false, streetLamps: true, roofsOnPosts: false, streetFurniture: false, closedLines: true, roofDetail: true, bigRoofs: true, flatRoofDetail: true, insetWindows: true, wholeWindows: true, constructionSites: true, pitchMarkings: true, graves: true, pathInk: true, gardens: true, treeShadow: { alpha: 0.6, blur: 0.4 }, repaint: true, ink: { strength: 0.75, from: 0.35, to: 1.2, ao: 0.38 } };
+const STUTTGART: StylePreset = { castShadow: null, walls: null, monumental: [], eaves: { overhang: 0.4, verge: 0.25, gutters: false }, creaseInk: 0.55, eavesShadow: true, sawtoothRoofs: 10000, trunks: false, streetDetail: true, lawns: false, richTrees: false, bushes: false, bridgeDetail: true, bridgeAbutments: true, bridgeParapets: "outer", powerLines: true, playgrounds: true, waterDetail: true, parkedCars: true, barriers: false, streetLamps: true, roofsOnPosts: false, streetFurniture: false, closedLines: true, roofDetail: true, bigRoofs: true, flatRoofDetail: true, insetWindows: true, wholeWindows: true, constructionSites: true, pitchMarkings: true, graves: true, pathInk: true, gardens: true, treeShadow: { alpha: 0.6, blur: 0.4 }, repaint: true, ink: { strength: 0.75, from: 0.35, to: 1.2, ao: 0.38 }, osmRoofs: null };
 
 export const STYLES = {
   /** Stuttgart (the first styled region): contact shadows only. */
@@ -207,6 +215,29 @@ export const STYLES = {
     creaseInk: 0,
     eavesShadow: false,
     sawtoothRoofs: 0,
+    osmRoofs: null,
+  },
+  /**
+   * Brussels (OSM buildings only): Stuttgart's look with the terraced town houses under pitched roofs, slate and
+   * tile, and Brussels walls: white and cream painted fronts, beige and blue stone, red and brown brick.
+   */
+  brussels: {
+    ...STUTTGART,
+    walls: {
+      // town houses (maisons bourgeoises): painted plaster, stone and brick fronts
+      0: [
+        [0.95, 0.94, 0.90], [0.95, 0.94, 0.90], [0.93, 0.90, 0.83], [0.93, 0.90, 0.83], [0.89, 0.84, 0.74],
+        [0.86, 0.79, 0.66], [0.80, 0.80, 0.78], [0.70, 0.40, 0.31], [0.70, 0.40, 0.31], [0.60, 0.37, 0.28],
+        [0.92, 0.84, 0.66], [0.88, 0.86, 0.82],
+      ],
+      // flat-roofed homes and 1930s–70s blocks: light brick, white, pale grey
+      1: [[0.93, 0.92, 0.89], [0.86, 0.80, 0.70], [0.82, 0.82, 0.80], [0.74, 0.52, 0.40], [0.90, 0.88, 0.84]],
+      // public buildings: white and beige stone, blue stone
+      2: [[0.92, 0.89, 0.82], [0.88, 0.83, 0.72], [0.72, 0.73, 0.74]],
+      // offices: light stone and pale concrete
+      5: [[0.90, 0.90, 0.88], [0.84, 0.84, 0.84], [0.88, 0.85, 0.78]],
+    },
+    osmRoofs: { maxHeight: 24, maxArea: 900, slate: 0.6 },
   },
 } satisfies Record<string, StylePreset>;
 

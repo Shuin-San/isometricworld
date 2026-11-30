@@ -514,9 +514,11 @@ document.getElementById("credits")!.innerHTML = [
         `<a href="https://data.gov.hr/otvorena-dozvola">Otvorena dozvola</a>, izmijenjeno`]
       : REGION === "wieliczka" // GUGiK (PZGiK material, CC BY 4.0) requires this notice: "prepared from the national geodetic and cartographic resource"
         ? [`Opracowano na podstawie materiałów państwowego zasobu geodezyjnego i kartograficznego (<a href="https://www.geoportal.gov.pl/">GUGiK</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)`]
+        : REGION === "brussels" // the street-tree inventory is CC0: credited although it asks for nothing
+          ? [`Street trees: <a href="https://data.mobility.brussels/fr/info/trees/">Bruxelles Mobilité</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`]
         : REGION === "israel-center"
           ? [`<a href="https://opendatasource.tel-aviv.gov.il/">Tel Aviv-Yafo Municipality</a>`]
-          : []), // OSM-only regions (Brussels): OSM and the terrain below
+          : []), // OSM-only regions: OSM and the terrain below
   `<span title="© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA">Copernicus DEM</span>`,
   // the salt mine's levels (mine.ts): Hondius's 1645 plan; the facts' sources are listed in the mine panel.
   // Every city of the region can open the mine (Kraków too), so every one credits it

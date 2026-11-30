@@ -45,6 +45,7 @@ import { styleOf } from "./styles.ts";
 import { RAW } from "./paths.ts";
 import { REGIONS } from "./places.ts";
 import { downloadZg3d } from "./zg3d.ts";
+import { downloadBxlTrees } from "./bxl.ts";
 
 const TLV = "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/{layer}/query";
 const UA = { "User-Agent": "isometric-world/0.3 (open-data isometric map)" };
@@ -119,6 +120,7 @@ if (sources === "lgl") {
 }
 if (sources === "gugik") await fetchGugik(REGIONS[area.region].teryt ?? [], area.bbox);
 if (sources === "zg3d") await downloadZg3d();
+if (sources === "bxl") await downloadBxlTrees();
 if (!existsSync(join(dir, "osm.json"))) {
   const [s, w, n, e] = area.bbox;
   const b = `(${s},${w},${n},${e})`;

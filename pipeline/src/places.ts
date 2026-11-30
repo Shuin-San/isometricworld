@@ -105,9 +105,11 @@ export interface Region {
    *   "gugik" GUGiK (Poland) open data: LoD2 + LoD1 2024 buildings with their BDOT10k function, the buildings
    *          they lack from BDOT10k and OSM outlines (roofs fitted to the NMPT: fitroof.ts), tree crowns from
    *          NMPT − NMT, NMT terrain (gugik.ts; the powiats in `teryt`)
+   *   "bxl"  Brussels: Bruxelles Mobilité's street-tree inventory (CC0, bxl.ts) along the regional roads; else as
+   *          unset (OSM buildings and trees, Copernicus GLO-30 terrain)
    *   unset  OSM buildings and trees, Copernicus GLO-30 terrain
    */
-  sources?: "tlv" | "lgl" | "zg3d" | "gugik";
+  sources?: "tlv" | "lgl" | "zg3d" | "gugik" | "bxl";
   /** sources "gugik": TERYT codes of the powiats (counties) whose buildings the areas need, e.g. ["1219"]. */
   teryt?: string[];
   /**
@@ -388,16 +390,19 @@ export const REGIONS: Record<string, Region> = {
     ],
     boundariesFrom: "extract", // every commune lies well inside the Belgium extract
     credits: [
-      "Map data © OpenStreetMap contributors",
+      "Map data © OpenStreetMap contributors · Street trees: Bruxelles Mobilité (CC0)",
       "Terrain: Copernicus DEM © DLR, Airbus DS",
     ],
+    sources: "bxl", // OSM buildings, Bruxelles Mobilité's street trees (bxl.ts)
     osmExtract: "https://download.geofabrik.de/europe/belgium-latest.osm.pbf",
     geoidM: 45.41, // EGM2008 at the Grand-Place (PROJ cs2cs EPSG:4326+3855 -> 4979: 45.406 m)
     groundH: 65, // lower town ~20 m a.s.l. + geoid (the upper town ~70 m, the south-east ~120 m)
     // heightBase unset: the height pass's -100…555 m ellipsoid holds the Senne (~58 m), the Forêt de Soignes (~170 m)
     // and the towers (Tour du Midi, 150 m over ~65 m)
-    // OSM buildings (gabled or hipped from roof:shape, heights from height/building:levels) and crowns from land cover
+    // OSM buildings (roofs from roof:shape, else the town houses gabled; heights from height/building:levels) and
+    // crowns from land cover
     look: "styled",
+    style: "brussels", // Stuttgart's look with pitched slate and tile roofs and Brussels walls (styles.ts)
     // the Brussels-Capital Region (OSM relation 54094, admin_level 4): the union of its 19 communes
     outline: { relations: [54094] },
   },

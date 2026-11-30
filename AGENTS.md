@@ -48,8 +48,8 @@ the site is Astro + OpenSeadragon.
   overlap (export takes each tile from the area it lies deepest inside; paint reuses the neighbours' windows).
 - **Sources** (`sources` on the region): where buildings, trees and terrain come from beyond OSM. `"tlv"`
   (Tel Aviv municipal GIS), `"lgl"` (LGL Baden-Württemberg LoD2, nDOM1 crowns, DGM1 terrain), `"zg3d"` (Zagreb's
-  LoD2 model), `"gugik"` (Polish GUGiK LoD2, BDOT10k, NMT/NMPT, orthophoto), unset (OSM buildings and trees,
-  Copernicus terrain).
+  LoD2 model), `"gugik"` (Polish GUGiK LoD2, BDOT10k, NMT/NMPT, orthophoto), `"bxl"` (Bruxelles Mobilité street trees,
+  otherwise as unset), unset (OSM buildings and trees, Copernicus terrain).
 - **Look** (`look` on the region, independent of `sources`: check data with `sources` and the look with `look`,
   never one for the other). `"styled"` (`STYLED` in `page/renderer.ts`; Zagreb too, as the input its painter
   repaints): buildings as meshes with roofs, facade and roof materials, hillshade, ink outlines, ambient
