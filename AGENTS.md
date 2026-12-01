@@ -48,8 +48,8 @@ the site is Astro + OpenSeadragon.
   overlap (export takes each tile from the area it lies deepest inside; paint reuses the neighbours' windows).
 - **Sources** (`sources` on the region): where buildings, trees and terrain come from beyond OSM. `"tlv"`
   (Tel Aviv municipal GIS), `"lgl"` (LGL Baden-Württemberg LoD2, nDOM1 crowns, DGM1 terrain), `"zg3d"` (Zagreb's
-  LoD2 model), `"gugik"` (Polish GUGiK LoD2, BDOT10k, NMT/NMPT, orthophoto), `"bxl"` (Bruxelles Mobilité street trees,
-  otherwise as unset), unset (OSM buildings and trees, Copernicus terrain).
+  LoD2 model), `"gugik"` (Polish GUGiK LoD2, BDOT10k, NMT/NMPT, orthophoto), `"bxl"` (Brussels: UrbIS 3D LoD2 through the ZG3D
+  MultiPatch reader, Bruxelles Mobilité street trees), unset (OSM buildings and trees, Copernicus terrain).
 - **Look** (`look` on the region, independent of `sources`: check data with `sources` and the look with `look`,
   never one for the other). `"styled"` (`STYLED` in `page/renderer.ts`; Zagreb too, as the input its painter
   repaints): buildings as meshes with roofs, facade and roof materials, hillshade, ink outlines, ambient
@@ -121,7 +121,7 @@ Optional, from the worked examples:
 | `heightBase` | the height pass stores 655 m above `heightBase - 100`: raise it in hilly regions so valleys and towers fit; clip the outline where the ground climbs out of range | Stuttgart 250, Zagreb 200 |
 | `airport` | airliners on final; with `ground` they taxi, park and take off | Stuttgart (with ground), Zagreb |
 | `airfield` | light aircraft: departures, arrivals, circuits | Stuttgart (Pattonville) |
-| `rail` | rolling stock and intervals (default: Stuttgart Stadtbahn/DB looks; `"zet"`: Zagreb trams, HŽPP, funicular) | Zagreb |
+| `rail` | rolling stock and intervals (default: Stuttgart Stadtbahn/DB looks; `"zet"`: Zagreb trams, HŽPP, funicular; `"mpk"`: Kraków; `"stib"`: STIB trams and metro, SNCB, Eurostar) | Zagreb, Brussels |
 | `pigeons` | squares the pigeon flocks circle over | Stuttgart, Zagreb |
 | `signs` | rotating rooftop signs | Stuttgart (Bonatzbau star) |
 

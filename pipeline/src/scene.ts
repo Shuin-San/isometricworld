@@ -49,6 +49,7 @@ import { REGIONS } from "./places.ts";
 import { fromUtm, toUtm } from "./utm.ts";
 import { zg3dBuildings } from "./zg3d.ts";
 import { bxlTrees } from "./bxl.ts";
+import { urbisBuildings } from "./urbis.ts";
 
 /** a.push(...b) without spreading: a whole city's hedges or meshes overflow the call stack as arguments */
 function pushAll<T>(a: T[], b: Iterable<T>) { for (const x of b) a.push(x); }
@@ -245,7 +246,7 @@ function zg3dStyle(b: Lod2Building): [number, number] {
   const flatOnly = b.roofType === "1000", A = Math.abs(area2(b.footprint)), h = standing(b);
   const r = hash(Math.round(b.center[0] * 1e6) ^ Math.round(b.center[1] * 1e6));
   const r2 = hash(Math.round(b.center[1] * 1e6) * 7 + 3);
-  const tile = OSM_ROOFS && b.id === "osm" // preset osmRoofs: slate for its share, else brown (three fifths) or red tile
+  const tile = OSM_ROOFS && (b.id === "osm" || b.id.startsWith("urbis/")) // preset osmRoofs: slate for its share, else brown (three fifths) or red tile
     ? (r < OSM_ROOFS.slate ? 2 : r < OSM_ROOFS.slate + (1 - OSM_ROOFS.slate) * 0.6 ? 1 : 0)
     : r < 0.55 ? 0 : r < 0.8 || A < 600 ? 1 : 2; // red and brown tile; a fifth of the big blocks dark sheet
   const flat = r2 < 0.62 ? 3 : r2 < 0.94 ? 5 : 6;          // grey bitumen, light membrane, few green roofs
@@ -653,6 +654,25 @@ if (region.sources === "zg3d") {
   const q = (f: number) => shifts.length ? shifts[Math.floor(f * (shifts.length - 1))].toFixed(1) : "-";
   console.log(`  zg3d: ${bs.length} buildings; moved to terrain by ${q(0.05)} / ${q(0.5)} / ${q(0.95)} m (5/50/95 %)`);
 }
+// 1d. Brussels: UrbIS 3D LoD2 buildings (urbis.ts), read by the ZG3D code (the same MultiPatch format) and moved to the
+// Copernicus terrain the same way; OSM fills in only the buildings UrbIS lacks
+if (region.sources === "bxl") {
+  const m = 0.002;
+  const bs = urbisBuildings([bbox[0] - m, bbox[1] - m, bbox[2] + m, bbox[3] + m], GEOID);
+  const shifts: number[] = [];
+  for (const b of bs) {
+    const fc = centre(b.footprint), d = Math.min(...b.footprint.map(([x, y]) => groundAt(x, y)), groundAt(...fc)) - b.base;
+    for (let i = 2; i < b.roof.length; i += 3) b.roof[i] += d;
+    for (let i = 2; i < b.wall.length; i += 5) b.wall[i] += d;
+    b.base += d;
+    shifts.push(d);
+    tlvCover.push(b.footprint);
+  }
+  pushAll(meshes, bs);
+  shifts.sort((a, b) => a - b);
+  const q = (f: number) => shifts.length ? shifts[Math.floor(f * (shifts.length - 1))].toFixed(1) : "-";
+  console.log(`  urbis 3d: ${bs.length} buildings; moved to terrain by ${q(0.05)} / ${q(0.5)} / ${q(0.95)} m (5/50/95 %)`);
+}
 
 // 2. OSM buildings where the municipal layer has nothing (Ramat Gan, Givatayim, Bnei Brak…).
 const coverGrid = new Map<string, P2[][]>(); // 50 m grid of municipal footprints for overlap tests
@@ -868,9 +888,9 @@ for (const el of osm.elements) {
   if (LOD2) continue; // the buildings are LoD2 meshes: OSM footprints only carry their looks
   const c: P2 = [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
   if (covered(c)) continue;
-  // ZG3D: a perimeter block's centre lies in its courtyard; count it covered when a third of the points
+  // ZG3D, UrbIS: a perimeter block's centre lies in its courtyard; count it covered when a third of the points
   // inside its outline (a 3 m grid, at most ~100) stand on surveyed footprints
-  if (region.sources === "zg3d") {
+  if (region.sources === "zg3d" || region.sources === "bxl") {
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
     const st = Math.max(3, Math.sqrt(((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 100));
     let ins = 0, cov = 0;

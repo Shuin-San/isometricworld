@@ -40,7 +40,8 @@ const SOURCES: Record<string, Link[]> = {
   zagreb: [OSM, { text: "Grad Zagreb, ZG3D 2022 (7. 5. 2025., Otvorena dozvola, izmijenjeno)", href: "https://data.zagreb.hr/dataset/zg3d-2022-3d-model-gz" }, DEM],
   wieliczka: [OSM, GUGIK, DEM,
     { text: "Salt mine: plan by W. Hondius, 1645 (public domain)", href: "https://commons.wikimedia.org/wiki/File:Wieliczka_Salt_Mines_2.jpg" }],
-  brussels: [OSM, { text: "Street trees: Bruxelles Mobilité (CC0)", href: "https://data.mobility.brussels/fr/info/trees/" }, DEM],
+  brussels: [OSM, { text: "Buildings: UrbIS 3D, Paradigm (CC0)", href: "https://datastore.brussels/web/data/dataset/e9ec2aa4-cffd-11ee-bccc-00090ffe0001" },
+    { text: "Street trees: Bruxelles Mobilité (CC0)", href: "https://data.mobility.brussels/fr/info/trees/" }, DEM],
 };
 /** cities whose card lists other sources than their region's (Kraków's view has no salt mine) */
 const CITY_SOURCES: Record<string, Link[]> = { krakow: [OSM, GUGIK, DEM] };

@@ -57,7 +57,7 @@ const SOURCE: Record<string, string> = {
   lgl: "Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (LoD2, DGM1, nDOM1, ALKIS; verändert)",
   zg3d: "Grad Zagreb, ZG3D 2022, data.zagreb.hr (Otvorena dozvola; izmijenjeno)",
   gugik: "Opracowano na podstawie materiałów państwowego zasobu geodezyjnego i kartograficznego (GUGiK: modele 3D budynków LoD1/LoD2, BDOT10k, NMT, NMPT, ortofotomapa)",
-  bxl: "Street trees: Bruxelles Mobilité, arbres d'alignement, data.mobility.brussels (CC0)",
+  bxl: "Buildings: UrbIS - 3D Constructions, Paradigm, datastore.brussels (CC0) · Street trees: Bruxelles Mobilité, arbres d'alignement, data.mobility.brussels (CC0)",
 };
 // a region without its own source (OSM only) credits OSM and the terrain
 const SOURCE_CREDIT = SOURCE[REGIONS[area.region].sources ?? ""];

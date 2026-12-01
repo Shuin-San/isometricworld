@@ -41,10 +41,10 @@ with MPK's trams on their real lines and dorożki (horse-drawn carriages) round 
 [![Brussels](video/brussels.gif)](https://isometriccity.com/brussels)
 
 Sixth city: **[Brussels](https://isometriccity.com/brussels)** (`/brussels`), by [Vassilios Zalimidis](https://theweeklydev.com): the whole
-Brussels-Capital Region (its 19 communes) from OpenStreetMap, with Bruxelles Mobilité's street trees, drawn
-procedurally, its town houses under slate and tile roofs. Full-quality clip: [`video/brussels.mp4`](video/brussels.mp4).
-Map data © OpenStreetMap contributors · Street trees: Bruxelles Mobilité (CC0) · Terrain: Copernicus DEM © DLR,
-Airbus DS.
+Brussels-Capital Region (its 19 communes) from the region's UrbIS 3D model and OpenStreetMap, with Bruxelles
+Mobilité's street trees and STIB's trams, drawn procedurally. Full-quality clip: [`video/brussels.mp4`](video/brussels.mp4).
+Map data © OpenStreetMap contributors · Buildings: UrbIS 3D, Paradigm (CC0) · Street trees: Bruxelles Mobilité
+(CC0) · Terrain: Copernicus DEM © DLR, Airbus DS.
 
 Elsewhere: **[Bratislava](https://bratislava.jantursky.com/)**, by [Ján Turský](https://jantursky.com/), a fork on its own site: the whole city from
 OpenStreetMap and Copernicus terrain, styled, with a landmarks guide and a flight over the city.
@@ -468,17 +468,24 @@ npm run export -- wieliczka-town              # the levels go out with the regio
 
 **Brussels** (region `brussels`, `sources: "bxl"`, `look: "styled"`, `style: "brussels"`) differs again:
 
-- Data: buildings and most trees from OSM (the Geofabrik Belgium extract via osmium), terrain from Copernicus
-  GLO-30. The street trees along the regional roads come from Bruxelles Mobilité's inventory (CC0, `bxl.ts`): each
+- Data: buildings from UrbIS - 3D Constructions (Paradigm, CC0, `urbis.ts`): the region's LoD2 model, one
+  Shapefile of MultiPatch solids per 1 km Lambert 72 tile inside a single release zip (~460 MB, the release of
+  7 November 2026), read by the ZG3D reader (`zg3d.ts`: the same format) and moved onto the Copernicus terrain; OSM
+  fills the buildings UrbIS lacks (and those outside the region). Most trees from OSM (the Geofabrik Belgium extract
+  via osmium), terrain from Copernicus GLO-30. The street trees along the regional roads come from Bruxelles
+  Mobilité's inventory (CC0, `bxl.ts`): each
   living tree at its surveyed spot (read in Belgian Lambert 2008, EPSG:3812: the layer's lat/lon output is rounded to
   ~10 m) with its species, height and crown diameter; OSM trees within 3 m of one are left out, and crowns generated
   from land cover keep clear of them.
 - Look: styled, preset "brussels" (`styles.ts`): Stuttgart's with a Brussels wall palette (white and cream painted
-  fronts, beige and blue stone, red and brown brick) and `osmRoofs`: few Brussels buildings carry `roof:shape` in
-  OSM, so homes and old-town blocks without one are gabled on any outline, the ridge along the walls they don't
-  share with a neighbour (the street front of a row of terraced houses), 60 % slate, the rest brown or red tile. A
-  guess, not the real roofs: the region's UrbIS 3D model would give those, once its licence is confirmed. `gardens`
-  is on in the preset but does nothing without ALKIS.
+  fronts, beige and blue stone, red and brown brick) and `osmRoofs`: the UrbIS roofs and pitched OSM roofs are 60 %
+  slate, the rest brown or red tile; the OSM buildings UrbIS lacks and that carry no `roof:shape` are gabled on any
+  outline, the ridge along the walls they don't share with a neighbour. `gardens` is on in the preset but does
+  nothing without ALKIS.
+- Trains (`rail.stock: "stib"`, `trains.ts`): STIB's Flexity T3000 / T4000 and PCC 7900 trams, its metro as M7 sets,
+  SNCB's S, P and L trains as white EMUs with a blue skirt, IC trains as an HLE 18 with double-deck coaches,
+  Eurostar and ICE in theirs (approximations of the liveries); the S and IC lines every 30 min, the rest as single
+  trains.
 - Shape: the Brussels-Capital Region (OSM relation 54094, its 19 communes at admin_level 8); camera at the
   Grand-Place, heading 70° (the Pentagon's axes run ~20–35° and ~108°), the upper town behind the centre.
 - Areas: `grand-place` (a test patch: the Grand-Place, the Bourse, the Galeries, the Cathedral, the Mont des Arts)
@@ -486,7 +493,7 @@ npm run export -- wieliczka-town              # the levels go out with the regio
 
 ```sh
 npm -w pipeline run boundaries -- brussels
-npm run fetch -- brussels-mid-2               # OSM from the Belgium extract, Copernicus, the street-tree inventory (once)
+npm run fetch -- brussels-mid-2               # OSM from the Belgium extract, Copernicus, UrbIS 3D and the street-tree inventory (once)
 npm run ground -- brussels-mid-2 && npm run scene -- brussels-mid-2
 npm run render -- brussels-mid-2 -j 2         # ~4 min; all nine areas ~45 min
 npm run export -- grand-place brussels-south-1 brussels-south-2 brussels-south-3 brussels-mid-1 brussels-mid-2 brussels-mid-3 brussels-north-1 brussels-north-2 brussels-north-3
@@ -549,7 +556,7 @@ a field: `fetch` (fetches only what is missing, such as `osm-power.json`), then 
 | `repaint` | the AI-repaint house style | | on | on | – | on |
 | `ink` | ink outlines and ambient occlusion of the post pass: `strength`, crease range, corner darkening | | 0.75 | 0.75 | 0.9 | 0.75 |
 | `sawtoothRoofs` | sawtooth roofs on halls over this size (m²) | | 10000 | – | – | 10000 |
-| `osmRoofs` | OSM homes and old-town blocks without `roof:shape` gabled on any outline (ridge along the unshared walls), slate or tile | OSM buildings (no 3D source) | – | – | – | ≤ 24 m, ≤ 900 m², 60 % slate |
+| `osmRoofs` | OSM homes and old-town blocks without `roof:shape` gabled on any outline (ridge along the unshared walls); OSM and UrbIS pitched roofs slate or tile | OSM buildings, UrbIS (`bxl`) | – | – | – | ≤ 24 m, ≤ 900 m², 60 % slate |
 
 ## Licence
 

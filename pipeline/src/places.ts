@@ -52,7 +52,7 @@ export interface Region {
    * are lines running every `every` min, the others single trains `single` min apart (a few a day: rarely seen).
    */
   rail?: {
-    stock: "zet" | "mpk"; tramInterval: number; interval?: Record<string, number>; night?: string[];
+    stock: "zet" | "mpk" | "stib"; tramInterval: number; interval?: Record<string, number>; night?: string[];
     mainline?: { line: string; every: number; single: number };
   };
   /** Squares the pigeon flocks wheel over (web/src/scripts/sky.ts Pigeons), lat/lon; Tel Aviv has its parakeets instead. */
@@ -105,8 +105,9 @@ export interface Region {
    *   "gugik" GUGiK (Poland) open data: LoD2 + LoD1 2024 buildings with their BDOT10k function, the buildings
    *          they lack from BDOT10k and OSM outlines (roofs fitted to the NMPT: fitroof.ts), tree crowns from
    *          NMPT − NMT, NMT terrain (gugik.ts; the powiats in `teryt`)
-   *   "bxl"  Brussels: Bruxelles Mobilité's street-tree inventory (CC0, bxl.ts) along the regional roads; else as
-   *          unset (OSM buildings and trees, Copernicus GLO-30 terrain)
+   *   "bxl"  Brussels: UrbIS 3D LoD2 buildings (Paradigm, CC0, urbis.ts; OSM fills the ones it lacks), Bruxelles
+   *          Mobilité's street-tree inventory (CC0, bxl.ts) along the regional roads, OSM trees and crowns generated
+   *          from OSM land cover elsewhere, Copernicus GLO-30 terrain
    *   unset  OSM buildings and trees, Copernicus GLO-30 terrain
    */
   sources?: "tlv" | "lgl" | "zg3d" | "gugik" | "bxl";
@@ -390,10 +391,13 @@ export const REGIONS: Record<string, Region> = {
     ],
     boundariesFrom: "extract", // every commune lies well inside the Belgium extract
     credits: [
-      "Map data © OpenStreetMap contributors · Street trees: Bruxelles Mobilité (CC0)",
+      "Map data © OpenStreetMap contributors · Buildings: UrbIS 3D, Paradigm (CC0) · Street trees: Bruxelles Mobilité (CC0)",
       "Terrain: Copernicus DEM © DLR, Airbus DS",
     ],
-    sources: "bxl", // OSM buildings, Bruxelles Mobilité's street trees (bxl.ts)
+    sources: "bxl", // UrbIS 3D buildings (urbis.ts), Bruxelles Mobilité's street trees (bxl.ts), OSM for the rest
+    // STIB's trams (route=tram, every ~8 min) and metro (lines 1, 2, 5, 6) and SNCB's trains (trains.ts stibConsist):
+    // the S and IC lines every 30 min, the numbered P trains, Eurostar, ICE and the night train as single trains
+    rail: { stock: "stib", tramInterval: 8, mainline: { line: "^(S\\d+|IC-\\d+[a-z]?)$", every: 30, single: 240 } },
     osmExtract: "https://download.geofabrik.de/europe/belgium-latest.osm.pbf",
     geoidM: 45.41, // EGM2008 at the Grand-Place (PROJ cs2cs EPSG:4326+3855 -> 4979: 45.406 m)
     groundH: 65, // lower town ~20 m a.s.l. + geoid (the upper town ~70 m, the south-east ~120 m)

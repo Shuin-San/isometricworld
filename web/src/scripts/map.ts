@@ -514,8 +514,9 @@ document.getElementById("credits")!.innerHTML = [
         `<a href="https://data.gov.hr/otvorena-dozvola">Otvorena dozvola</a>, izmijenjeno`]
       : REGION === "wieliczka" // GUGiK (PZGiK material, CC BY 4.0) requires this notice: "prepared from the national geodetic and cartographic resource"
         ? [`Opracowano na podstawie materiałów państwowego zasobu geodezyjnego i kartograficznego (<a href="https://www.geoportal.gov.pl/">GUGiK</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)`]
-        : REGION === "brussels" // the street-tree inventory is CC0: credited although it asks for nothing
-          ? [`Street trees: <a href="https://data.mobility.brussels/fr/info/trees/">Bruxelles Mobilité</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`]
+        : REGION === "brussels" // UrbIS 3D and the street-tree inventory are CC0: credited although they ask for nothing
+          ? [`Buildings: <a href="https://datastore.brussels/web/data/dataset/e9ec2aa4-cffd-11ee-bccc-00090ffe0001">UrbIS 3D, Paradigm</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`,
+            `Street trees: <a href="https://data.mobility.brussels/fr/info/trees/">Bruxelles Mobilité</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`]
         : REGION === "israel-center"
           ? [`<a href="https://opendatasource.tel-aviv.gov.il/">Tel Aviv-Yafo Municipality</a>`]
           : []), // OSM-only regions: OSM and the terrain below
