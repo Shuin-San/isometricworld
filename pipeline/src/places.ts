@@ -88,9 +88,9 @@ export interface Region {
    * orthophoto (its centre, the coaches' heading and the row's direction in compass °, how many, metres
    * apart); coaches drive to and from them on the roads. `pigeons`: squares with a flock pecking on the paving
    * and taking off now and then (pigeons.ts; the region's `pigeons` are flocks wheeling in the air instead).
-   * `foreground` (styled look): the render also writes what stands higher than a car (crowns, walls and roofs
-   * above ~2.5 m), exported as the "fg" tile layer and drawn back over the vehicles (foreground.ts), so they
-   * pass under trees and behind houses, partly covered, instead of fading out there.
+   * `foreground` (styled look): the render also writes a pixel-exact mask of what stands higher than a car (crowns,
+   * walls and roofs above ~2.5 m) for the "fg" tile layer drawn back over the vehicles (foreground.ts). Every region
+   * has that layer; without this flag export makes the mask from the height pass (fgmask.ts, edges ~4 px soft).
    */
   life?: {
     vehicles?: "detailed";

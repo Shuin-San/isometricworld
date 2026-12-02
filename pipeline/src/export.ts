@@ -15,7 +15,7 @@
  * `npm run publish -- <region>` uploads and empties it):
  *   tiles/map/{z}/{x}/{y}.avif         painted tiles where available, 3D render elsewhere
  *   tiles/photo/{z}/{x}/{y}.avif       3D render only (toggle)
- *   tiles/fg/{z}/{x}/{y}.avif          what stands higher than a car, transparent elsewhere (life.foreground)
+ *   tiles/fg/{z}/{x}/{y}.avif          what stands higher than a car, transparent elsewhere (drawn over the vehicles)
  *   tiles/mine-<level>/{z}/{x}/{y}.avif a salt mine's level (areas.ts `mine`, mine.ts), transparent outside the mine;
  *                                      data/mine.<hash>.json lists the levels, their facts, labels and tile indexes
  *   data/world.json                    camera, bounds, tile origin, ENU→pixel map, attributions, and
@@ -55,6 +55,7 @@ import { deckHeight, isBridge } from "./bridges.ts";
 import { fetchPublishedState, stateHash } from "./webstate.ts";
 import { setSiteBlockers, sitePlan } from "../page/sites.ts";
 import { styleOf } from "./styles.ts";
+import { heightMask } from "./fgmask.ts";
 
 const TS = 512;                  // web tile size
 const SPLIT = CAMERA.tile / TS;  // web tiles per art tile edge
@@ -265,7 +266,7 @@ async function readTile(layer: string, z: number, x: number, y: number): Promise
 type Deck = { y: number; w: number; m: number; pts: Array<[number, number]>; box: number[] };
 let decks: Deck[] = [];
 const DECK_STYLE = "decks1"; // bump to re-export painted tiles after changing the deck drawing
-function bridgeDecks(ways: Array<{ y: number; w: number; l: number; s: number[] }>) {
+function bridgeDecks(ways: Array<{ y: number; w: number; l: number; s: number[]; v?: number[] }>) {
   decks = [];
   for (const w of ways) {
     if (w.y <= 0) continue;
@@ -278,7 +279,7 @@ function bridgeDecks(ways: Array<{ y: number; w: number; l: number; s: number[] 
       run = []; scale = 0; n = 0;
     };
     for (let k = 0; k < w.s.length; k += 4) {
-      if (!w.s[k + 3]) { flush(); continue; } // hidden behind a building, under a higher bridge, in the margin
+      if (!w.s[k + 3] || w.v?.[k / 4] === 0) { flush(); continue; } // hidden behind a building, under a higher bridge, in the margin
       const p = enuToPixel([w.s[k], w.s[k + 1], w.s[k + 2]]);
       run.push([p[0], p[1]]);
       const k2 = k + 4 < w.s.length ? k + 4 : k - 4;
@@ -302,6 +303,16 @@ function deckSvg(x0: number, y0: number) {
       + line(d, "#6e7078", d.w, 'stroke-linecap="butt"') + line(d, "#f4f1ea", 0.15 * m, `stroke-dasharray="${3 * m} ${3 * m}"`);
   }).join("");
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${TS}" height="${TS}">${body}</svg>`);
+}
+
+/** SVG of the bridge decks over render tile (tx, ty), opaque where cars drive on a deck (cut out of the foreground
+ *  mask made from the height pass, as the renderer leaves its decks out of its own), or null */
+function deckMask(tx: number, ty: number) {
+  const T = CAMERA.tile, x0 = tx * T, y0 = ty * T;
+  const hit = decks.filter((d) => d.box[0] < x0 + T + d.w && d.box[2] > x0 - d.w && d.box[1] < y0 + T + d.w && d.box[3] > y0 - d.w);
+  if (!hit.length) return null;
+  const body = hit.map((d) => `<polyline points="${d.pts.map(([x, y]) => `${(x - x0).toFixed(1)},${(y - y0).toFixed(1)}`).join(" ")}" fill="none" stroke="#fff" stroke-width="${(d.w + 2 * d.m + 4).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"/>`).join("");
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${T}" height="${T}">${body}</svg>`);
 }
 
 /** Run tile jobs a few at a time (AVIF encoding is the slow part; sharp works off the main thread). */
@@ -512,28 +523,44 @@ async function exportLayer(layer: string, sources: Map<Key, string>) {
 }
 
 /**
- * The foreground layer (places.ts life.foreground; web foreground.ts): the render's pixels where its fg mask says
- * the surface stands higher than a car, transparent elsewhere (faded at the map's edge like the map), at the native
- * zoom and down to FG_MIN_Z (vehicles show from ~1/7 scale). Tiles with nothing tall are left out of the index.
- * Stamps as in exportLayer: native and the next level from the render, its mask and its edge fade; further out from
- * the stamps of the render tiles they cover. Every level is built from the render tiles directly.
+ * The foreground layer (web foreground.ts, every region): the map's pixels where the surface stands higher than a
+ * car, transparent elsewhere (faded at the map's edge like the map), at the native zoom and down to FG_MIN_Z
+ * (vehicles show from ~1/7 scale). Tiles with nothing tall are left out of the index. The mask is the renderer's
+ * (life.foreground: render.ts writes fg/, pixel-exact) or else made from the height pass and the terrain (fgmask.ts,
+ * with the bridge decks cut out), so a region needs no re-render for it. The pixels are the map's own (`fg.colours`:
+ * the painting or cutout where the map shows one, so painted crowns cover the cars), else the render's.
+ * Stamps as in exportLayer: native and the next level from the colour, its mask and its edge fade; further out from
+ * the stamps of the render tiles they cover. Every level is built from the native sources directly.
+ * Without `fg` (a mine's levels) only the renderer's masks are used, with the render's pixels.
  */
 const FG_MIN_Z = 5;
-async function exportForeground(renders: Map<Key, string>, layer = "fg", minZ = FG_MIN_Z) {
+async function exportForeground(renders: Map<Key, string>, layer = "fg", minZ = FG_MIN_Z,
+  fg?: { colours: Map<Key, string>; terrainU: (e: number, n: number) => number | null }) {
   const root = join(OUT, "tiles", layer), st = (state.layers[layer] ??= { sources: {}, hashes: {} }), produced = new Set<string>();
   index[layer] = {};
   const maskOf = (file: string) => file.replace(/\/render\/([^/]+)$/, "/fg/$1");
-  const srcs = [...renders].filter(([, f]) => f !== REMOTE && existsSync(maskOf(f)));
+  const heightOf = (file: string) => file.replace(/\/render\/([^/]+)$/, "/height/$1");
+  // per render tile: the pixels' file, and the renderer's mask or the height pass to make one from
+  const src = new Map<Key, { colour: string; mask?: string; height?: string }>();
+  for (const [k, f] of renders) {
+    if (f === REMOTE) continue;
+    const colour = fg?.colours.get(k) ?? f;
+    if (colour === REMOTE) continue; // --partial: a painting not on this machine; its fg stays as published
+    if (existsSync(maskOf(f))) src.set(k, { colour, mask: maskOf(f) });
+    else if (fg && existsSync(heightOf(f))) src.set(k, { colour, height: heightOf(f) });
+  }
+  const srcs = [...src.keys()];
   // --partial: render tiles not on this machine keep their published fg tiles; a level out that mixes them with
   // local ones is rebuilt from their published z(NATIVE_Z - 1) tile
-  const remote = new Set([...renders].filter(([, f]) => f === REMOTE).map(([k]) => k));
+  const remote = new Set([...renders].filter(([k, f]) => f === REMOTE || fg?.colours.get(k) === REMOTE).map(([k]) => k));
   const A = CAMERA.tile, stampOf = new Map<Key, string>();
-  for (const [k, f] of srcs) {
-    const [tx, ty] = parse(k), grids: string[] = [];
+  for (const k of srcs) {
+    const [tx, ty] = parse(k), grids: string[] = [], s = src.get(k)!;
     for (let j = 0; j < SPLIT; j++) for (let i = 0; i < SPLIT; i++) {
       grids.push(edgeTag((tx * SPLIT + i) * TS, (ty * SPLIT + j) * TS) || "in");
     }
-    stampOf.set(k, hash(`fg1:${sourceHash(f)}:${sourceHash(maskOf(f))}:${grids.join(",")}@${ENC()}`));
+    stampOf.set(k, hash(s.mask ? `fg1:${sourceHash(s.colour)}:${sourceHash(s.mask)}:${grids.join(",")}@${ENC()}`
+      : `fgh1:${sourceHash(s.colour)}:${sourceHash(s.height!)}:${hash(deckMask(tx, ty) ?? "")}:${grids.join(",")}@${ENC()}`));
   }
   const pubHash = (z: number, x: number, y: number) => st.hashes[`${z}/${x}_${y}`];
   // a render tile as RGBA, its alpha the mask faded at the map's edge (a few kept: the levels out reuse them)
@@ -542,12 +569,14 @@ async function exportForeground(renders: Map<Key, string>, layer = "fg", minZ = 
     let b = cache.get(k);
     if (b) { cache.delete(k); cache.set(k, b); return b; }
     b = (async () => {
-      const f = renders.get(k)!, [tx, ty] = parse(k);
-      if (f === REMOTE) { // its published tile one level out, back at the render's size (only shrunk further from here)
+      const s = src.get(k), [tx, ty] = parse(k);
+      if (!s) { // remote: its published tile one level out, back at the render's size (only shrunk further from here)
         if (!pubHash(NATIVE_Z - 1, tx, ty)) return Buffer.alloc(A * A * 4); // nothing tall there
         return sharp(await readTile(layer, NATIVE_Z - 1, tx, ty)).ensureAlpha().resize(A, A, { kernel: "lanczos3" }).raw().toBuffer();
       }
-      const rgb = await sharp(f).removeAlpha().raw().toBuffer(), mask = await sharp(maskOf(f)).extractChannel(0).raw().toBuffer();
+      const rgb = await sharp(s.colour).removeAlpha().resize(A, A, { fit: "fill" }).raw().toBuffer();
+      const mask = s.mask ? await sharp(s.mask).extractChannel(0).raw().toBuffer()
+        : await heightMask(s.height!, tx, ty, fg!.terrainU, deckMask(tx, ty));
       const out = Buffer.alloc(A * A * 4);
       for (let p = 0; p < A * A; p++) { out[p * 4] = rgb[p * 3]; out[p * 4 + 1] = rgb[p * 3 + 1]; out[p * 4 + 2] = rgb[p * 3 + 2]; out[p * 4 + 3] = mask[p]; }
       for (let j = 0; j < SPLIT; j++) for (let i = 0; i < SPLIT; i++) {
@@ -594,7 +623,7 @@ async function exportForeground(renders: Map<Key, string>, layer = "fg", minZ = 
     keepPublished(NATIVE_Z - 1, tx, ty);
   }
   // native zoom: each render tile split in four; one level out: the render tile halved
-  for (const [k] of srcs) {
+  for (const k of srcs) {
     const [tx, ty] = parse(k), stamp = stampOf.get(k)!;
     for (let j = 0; j < SPLIT; j++) for (let i = 0; i < SPLIT; i++)
       jobs.push(() => put(NATIVE_Z, tx * SPLIT + i, ty * SPLIT + j, `${stamp}:${i}${j}`,
@@ -605,7 +634,7 @@ async function exportForeground(renders: Map<Key, string>, layer = "fg", minZ = 
   for (let z = NATIVE_Z - 2; z >= minZ; z--) {
     const n = 2 ** (NATIVE_Z - 1 - z), parents = new Map<Key, Key[]>();
     const remoteKids = [...remote].filter((k) => { const [tx, ty] = parse(k); return `${NATIVE_Z - 1}/${tx}_${ty}` in st.sources; });
-    for (const k of [...srcs.map(([k]) => k), ...remoteKids]) { const [tx, ty] = parse(k), p = key(Math.floor(tx / n), Math.floor(ty / n)); (parents.get(p) ?? parents.set(p, []).get(p)!).push(k); }
+    for (const k of [...srcs, ...remoteKids]) { const [tx, ty] = parse(k), p = key(Math.floor(tx / n), Math.floor(ty / n)); (parents.get(p) ?? parents.set(p, []).get(p)!).push(k); }
     for (const [p, kids] of parents) {
       const [px, py] = parse(p);
       if (kids.every((k) => remote.has(k))) { keepPublished(z, px, py); continue; }
@@ -1056,7 +1085,7 @@ async function exportRoads(areas: string[], heights: Heights) {
       for (let end = 1; end < el.nodes.length; end++) {
         if (end < el.nodes.length - 1 && (use.get(el.nodes[end]) ?? 0) < 2) continue;
         const pts = el.geometry.slice(start, end + 1).map((p: any) => ({ lat: p.lat, lon: p.lon, e: ecefToEnu(llhToEcef(p.lat, p.lon, 0)) }));
-        const samples: number[] = [];
+        const samples: number[] = [], cover: number[] = []; // cover: not behind a building or crown (the decks drawn on paintings)
         for (let i = 0; i < pts.length - 1; i++) {
           const a0 = pts[i], b0 = pts[i + 1];
           const n = Math.max(1, Math.ceil(Math.hypot(b0.e[0] - a0.e[0], b0.e[1] - a0.e[1]) / 6));
@@ -1066,17 +1095,19 @@ async function exportRoads(areas: string[], heights: Heights) {
             const j = start + i, ud = deck ? deck.at(deck.cum[j] + (deck.cum[j + 1] - deck.cum[j]) * f2, e0[0], e0[1]) : terrainU(e0[0], e0[1]);
             const u = ud !== null && Number.isFinite(ud) ? ud : null;
             if (u === null) fallback++;
-            const { e, vis: cover } = await placePoint(heights, lat, lon, u);
-            // the foreground layer covers them under trees and behind houses (only bridges still hide them, below)
-            const vis = REGIONS[activeRegion()].life?.foreground ? 1 : cover;
-            total++; occluded += 1 - vis;
+            const { e, vis: seen } = await placePoint(heights, lat, lon, u);
+            // every region's foreground layer covers them under trees and behind houses (only bridges still hide
+            // them, below)
+            const vis = 1;
+            total++;
             samples.push(Math.round(e[0] * 10) / 10, Math.round(e[1] * 10) / 10, Math.round(e[2] * 10) / 10, vis);
+            cover.push(seen);
           }
         }
         ways.push({
           y: Number(t.layer) || (t.bridge && t.bridge !== "no" ? 1 : 0),
           c: cls, o: t.oneway === "-1" ? -1 : isOneway(t) ? 1 : 0,
-          l: roadLanes(t), w: Math.round(width * 10) / 10, a: el.nodes[start], b: el.nodes[end], s: samples,
+          l: roadLanes(t), w: Math.round(width * 10) / 10, a: el.nodes[start], b: el.nodes[end], s: samples, v: cover,
         });
         start = end;
       }
@@ -1600,7 +1631,7 @@ async function main() {
     lap("map layer");
     await exportLayer("photo", photo);
     lap("photo layer");
-    if (REGIONS[activeRegion()].life?.foreground) await exportForeground(photo);
+    await exportForeground(photo, "fg", FG_MIN_Z, { colours: new Map([...photo, ...art, ...cut]), terrainU: terrainSampler(areas) });
     if (mineLevels.length) await exportMine(mineLevels);
     if (REGIONS[activeRegion()].effects?.fly) await exportHeights(photo);
     for (const layer of Object.keys(index)) writeData(`tiles-${layer}`, JSON.stringify(index[layer]));
