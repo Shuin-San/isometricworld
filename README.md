@@ -40,7 +40,7 @@ with MPK's trams on their real lines and dorożki (horse-drawn carriages) round 
 
 [![Tbilisi](video/tbilisi.gif)](https://isometriccity.com/tbilisi)
 
-Sixth city: **[Tbilisi](https://isometriccity.com/tbilisi)** (`/tbilisi`), by [Jaba Shavishvili](https://beatchild.github.io/fonoteka/): the city inside its boundary up to the hills (the mountains south-west of
+Sixth city: **[Tbilisi](https://isometriccity.com/tbilisi)** (`/tbilisi`), by [Jaba Shavishvili](https://jabashavishvili.com/): the city inside its boundary up to the hills (the mountains south-west of
 Mtatsminda stay out) and the Tbilisi Sea, north up, from OpenStreetMap alone (pitched roofs from its `roof:shape` tags)
 and Copernicus terrain, drawn procedurally, with the metro, Georgian Railway trains, the Mtatsminda funicular and
 airliners landing on runway 13R of Tbilisi International, taxiing to the terminal. Full-quality clip:
