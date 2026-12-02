@@ -21,9 +21,12 @@
  * data/raw/<area>/ground.json            OSM ground surface: roads/paths, landuse, parks, water,
  *                                        coastline, rail (bbox + margin, drawn onto the terrain)
  * data/raw/dem/*.tif                     Copernicus GLO-30 elevation (1°×1° tiles, AWS open data)
- * data/raw/<area>/alkis-parcels.json     LGL ALKIS parcels (sources "lgl" with the preset gardens; alkis.ts)
+ * data/raw/<area>/alkis-parcels.json     LGL ALKIS parcels (sources "lgl" with the presets gardens or crops; alkis.ts)
+ * data/raw/<area>/fiona-fields.json      MLR FIONA farm fields and crops (sources "lgl" with the preset crops; fiona.ts)
  * data/raw/lgl/{dgm1,ndom1,lod2}/*.zip    LGL Baden-Württemberg terrain, surface heights, LoD2 buildings
  *                                        (regions with sources "lgl"; see lgl.ts)
+ * data/raw/bayern/{lod2,dgm1,trees}/     Bayerische Vermessungsverwaltung LoD2 buildings, DGM1 terrain, Einzelbäume
+ *                                        (regions with sources "bayern"; see bayern.ts)
  * data/raw/gugik/                        GUGiK LoD2, LoD1 2024, BDOT10k (per powiat), NMT and NMPT sheets
  *                                        (regions with sources "gugik"; see gugik.ts)
  *
@@ -35,8 +38,11 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openArea } from "./areas.ts";
+import { applyOsmFixes } from "./osmfix.ts";
 import { LOOKS, REBUILDS, STRUCTURES, TOWERS } from "./landmarks.ts";
 import { download } from "./lgl.ts";
+import { fetchFields } from "./fiona.ts";
+import * as bayern from "./bayern.ts";
 import { fetchParcels } from "./alkis.ts";
 import { fetchGugik } from "./gugik.ts";
 import { FILTERS, downloadExtract, localOsm, type OsmFilter } from "./osmlocal.ts";
@@ -94,8 +100,8 @@ async function arcgis(layer: number, bbox: [number, number, number, number], fie
 const name = process.argv[2] ?? "tlv-core";
 const area = openArea(name);
 const sources = REGIONS[area.region].sources;
-/** Buildings come from LoD2 and tree crowns from a surface model (data), not from OSM. */
-const LOD2 = sources === "lgl" || sources === "gugik";
+/** Buildings come from LoD2 and tree crowns from a surface model or tree inventory (data), not from OSM. */
+const LOD2 = sources === "lgl" || sources === "gugik" || sources === "bayern";
 /** Styled look (places.ts `look`): OSM roof/facade colours, tall towers and landmarks on top of the LoD2 meshes. */
 const STYLED = REGIONS[area.region].look === "styled";
 const extract = REGIONS[area.region].osmExtract;
@@ -118,6 +124,13 @@ if (sources === "lgl") {
   await download("lod2", [s - m, w - m, n + m, e + m]);
   await download("ndom1", [s - m, w - m, n + m, e + m]);
   await download("dgm1", [s - g, w - g, n + g, e + g]);
+  await fetchFields(name, [s - m, w - m, n + m, e + m]); // FIONA fields and their crops (preset crops)
+}
+if (sources === "bayern") {
+  const [s, w, n, e] = area.bbox, m = 0.005, g = 0.02; // as for LGL: objects just past the edge; terrain as far as ground.ts reads
+  await bayern.download("lod2", [s - m, w - m, n + m, e + m]);
+  await bayern.download("dgm1", [s - g, w - g, n + g, e + g]);
+  await bayern.downloadTrees([s - m, w - m, n + m, e + m]);
 }
 if (sources === "gugik") await fetchGugik(REGIONS[area.region].teryt ?? [], area.bbox);
 if (sources === "zg3d") await downloadZg3d();
@@ -165,6 +178,15 @@ if (sources === "gugik" && !existsSync(join(dir, "osm-buildings.json"))) {
 out body geom;`, area.bbox, FILTERS.buildings);
   writeFileSync(join(dir, "osm-buildings.json"), JSON.stringify(data));
   console.log(`  osm buildings: ${data.elements.length} elements`);
+}
+// preset greenhouses: OSM greenhouses, for the ones LoD2 lacks (foil tunnels and glasshouses ALKIS doesn't count as buildings)
+if (LOD2 && STYLED && styleOf(REGIONS[area.region].style).greenhouses && !existsSync(join(dir, "osm-greenhouses.json"))) {
+  const [s, w, n, e] = area.bbox, b = `(${s},${w},${n},${e})`;
+  const data = await osmQuery(`[out:json][timeout:300];
+(way["building"~"^(greenhouse|glasshouse)$"]${b}; relation["building"~"^(greenhouse|glasshouse)$"]${b};);
+out body geom;`, area.bbox, (type, t) => type !== "node" && /^(greenhouse|glasshouse)$/.test(t.building ?? ""));
+  writeFileSync(join(dir, "osm-greenhouses.json"), JSON.stringify(data));
+  console.log(`  osm greenhouses: ${data.elements.length} elements`);
 }
 // the look's power lines (preset powerLines): the lines with their tower nodes
 if (STYLED && styleOf(REGIONS[area.region].style).powerLines && !existsSync(join(dir, "osm-power.json"))) {
@@ -289,16 +311,19 @@ mkdirSync(join(RAW, "dem"), { recursive: true });
       console.log(`  dem: ${id}`);
     }
 }
-// the look's house gardens (preset gardens, sources "lgl"): the ALKIS property lines (alkis.ts). Last, so that
+// local OSM fixes (pipeline/osm-fixes/<region>.json), on every fetch: a fresh download brings back what OSM gets wrong
+for (const l of applyOsmFixes(name)) console.log(`  osm fix ${l}`);
+
+// the look's house gardens and undeclared fields (presets gardens, crops; sources "lgl"): the ALKIS property lines (alkis.ts). Last, so that
 // nothing else waits for them: the LGL serves them from a beta API. Without them fetch ends with an error (a scripted
 // build stops here), but everything else is fetched: ground.ts then lays out no house gardens, and the next fetch
 // asks only for the parcels
-if (sources === "lgl" && STYLED && STYLE.gardens) {
+if (sources === "lgl" && STYLED && (STYLE.gardens || STYLE.crops)) {
   const [s, w, n, e] = area.bbox, m = 0.005; // as the LoD2 buildings: plots just past the edge
   try {
     await fetchParcels(name, [s - m, w - m, n + m, e + m]);
   } catch (err) {
-    console.error(`\n  alkis: no parcels (${(err as Error).message}). Run fetch again later; until then ground lays out no house gardens.`);
+    console.error(`\n  alkis: no parcels (${(err as Error).message}). Run fetch again later; until then ground lays out no house gardens and no fields on parcels.`);
     process.exitCode = 1;
   }
 }

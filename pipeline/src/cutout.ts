@@ -26,7 +26,8 @@ import sharp from "sharp";
 import { openArea } from "./areas.ts";
 import { axes, CAMERA, ecefToEnu, enuHeight, enuToLlh, enuToPixel, llhToEcef } from "./camera.ts";
 import { readHeights } from "./heights.ts";
-import { lod2Files } from "./lgl.ts";
+import * as lgl from "./lgl.ts";
+import * as bayern from "./bayern.ts";
 import { type Lod2Building, parseLod2 } from "./lod2.ts";
 import { DERIVED, RAW, readJson, writeAtomic } from "./paths.ts";
 import { REGIONS } from "./places.ts";
@@ -75,7 +76,7 @@ const list: Cutout[] = existsSync(listFile) ? readJson(listFile) : [];
 /** the LoD2 building at (lat, lon) and every building part touching it (wings, towers) */
 function buildingsAt(lat: number, lon: number): Lod2Building[] {
   const m = 0.003, box = [lat - m, lon - m, lat + m, lon + m];
-  const all = [...lod2Files(box)].flatMap((f) => parseLod2(f.xml, box, REGIONS[area.region].geoidM));
+  const all = [...(REGIONS[area.region].sources === "bayern" ? bayern : lgl).lod2Files(box)].flatMap((f) => parseLod2(f.xml, box, REGIONS[area.region].geoidM));
   const e = ecefToEnu(llhToEcef(lat, lon, 0)), p: P2 = [e[0], e[1]];
   const seed = all.find((b) => inside(p, b.footprint));
   if (!seed) throw new Error(`no LoD2 building at ${lat},${lon}`);
@@ -141,7 +142,7 @@ function lotAt(ids: Array<number | string>): { rings: P2[][]; bs: Lod2Building[]
   const rings = ll.map((r) => r.map(enu));
   const lats = ll.flat().map((g) => g.lat), lons = ll.flat().map((g) => g.lon);
   const box = [Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons)];
-  const all = [...lod2Files(box)].flatMap((f) => parseLod2(f.xml, box, REGIONS[area.region].geoidM));
+  const all = [...(REGIONS[area.region].sources === "bayern" ? bayern : lgl).lod2Files(box)].flatMap((f) => parseLod2(f.xml, box, REGIONS[area.region].geoidM));
   const centre = (r: P2[]): P2 => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
   const inLot = (p: P2) => rings.some((r) => inside(p, r));
   const site = lots.some((e) => e.tags?.landuse === "construction");

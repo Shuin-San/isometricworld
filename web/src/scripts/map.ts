@@ -11,6 +11,7 @@ import { Foreground, type FgIndex } from "./foreground.ts";
 import type { Mine, MineData } from "./mine.ts";
 import type { Fly } from "./fly.ts";
 import type { Clouds } from "./clouds.ts";
+import type { EdgeClouds } from "./edgeclouds.ts";
 import type { SearchItem } from "./search.ts";
 import { CAMERA, ecefToEnu, llhToEcef, llhToPixel, useRegion } from "../../../pipeline/src/camera.ts";
 import { CITIES, REGIONS } from "../../../pipeline/src/places.ts";
@@ -30,7 +31,7 @@ interface World {
   layers: { photo: number; art: number };
   attributions: string[];
   /** content-hashed data files (absent in data exported before them: then the legacy names) */
-  files?: { "tiles-map"?: string; "tiles-photo"?: string; "tiles-fg"?: string; "tiles-height"?: string; borders?: string; roads?: string; trains?: string; cranes?: string; airport?: string; mine?: string; search?: string };
+  files?: { "tiles-map"?: string; "tiles-photo"?: string; "tiles-fg"?: string; "tiles-height"?: string; borders?: string; labels?: string; roads?: string; trains?: string; cranes?: string; airport?: string; mine?: string; search?: string };
   format?: string;
 }
 type Index = Record<number, Record<string, string>>; // zoom → "x_y" → content hash
@@ -60,6 +61,9 @@ const legacy = modern ? null : json<Record<string, Index>>("tiles.json");
 /** a layer's tile index; the photo layer's only when it is first shown */
 const layerIndex = (layer: "map" | "photo") => (legacy ? legacy.then((all) => all[layer] ?? {}) : json<Index>(files[`tiles-${layer}`]!));
 const [borders, mapIndex] = await Promise.all([json<Border[]>(files.borders ?? "borders.json"), layerIndex("map")]);
+/** place names (places.ts labels; export.ts): [kind ("d" district, "s" sight), name, y, x] in art pixels */
+let labels: Array<[string, string, number, number]> = [];
+if (files.labels) json<typeof labels>(files.labels).then((l) => (labels = l));
 const [ox, oy] = world.origin;
 const TS = world.tile_size, NZ = world.native_zoom;
 
@@ -231,6 +235,43 @@ const effects = REGIONS[REGION]?.effects ?? {};
 // cloud shadows drifting over the map (effects.clouds; clouds.ts)
 let clouds: Clouds | null = null;
 if (effects.clouds) import("./clouds.ts").then(({ Clouds: C }) => { clouds = new C(world.enu2px); Object.assign(window as object, { __clouds: clouds }); });
+// clouds framing the map's edge, a pale sky behind it (edgeclouds.ts): on where the region asks for them (effects.edgeClouds)
+// or with ?edgeclouds; the cloud button in the corner (or C) switches them on any region, remembered in this browser
+let edgeClouds: EdgeClouds | null = null, edgeCloudsOn = false, edgeCloudsLoading: Promise<string> | null = null;
+const cloudsButton = document.createElement("button");
+cloudsButton.id = "clouds-toggle";
+cloudsButton.type = "button";
+cloudsButton.title = cloudsButton.ariaLabel = "Clouds around the map (C)";
+cloudsButton.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">
+  <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A5.5 5.5 0 0 1 17 8.2a4.2 4.2 0 0 1 .3 8.37V16.6l-.3.02V18.5Z"/></svg>`;
+cloudsButton.addEventListener("click", () => setEdgeClouds(!edgeCloudsOn, true));
+(document.getElementById("corner-buttons") ?? document.body).appendChild(cloudsButton); // MapPage.astro styles and orders them
+function setEdgeClouds(on: boolean, remember: boolean) {
+  edgeCloudsOn = on;
+  cloudsButton.setAttribute("aria-pressed", String(on));
+  if (remember) try { localStorage.setItem("edgeClouds", on ? "on" : "off"); } catch { /* private mode: not remembered */ }
+  const mapEl = document.getElementById("map")!;
+  if (!on) { mapEl.style.background = ""; return; }
+  edgeCloudsLoading ??= import("./edgeclouds.ts").then(async ({ EdgeClouds: E, SKY }) => {
+    const L = world.min_zoom, have = mapIndex[L] ?? {}; // the coarsest tiles (already loaded for the first view) give the map's shape
+    const tiles = Object.entries(have).map(([key, v]) => {
+      const [x, y] = key.split("_").map(Number);
+      return { x, y, url: `${BASE}/tiles/map/${L}/${x}/${y}.${EXT}?v=${v}` };
+    });
+    edgeClouds = await E.create(tiles, TS * 2 ** (NZ - L), world.enu2px);
+    return SKY;
+  });
+  edgeCloudsLoading.then((sky) => { if (edgeCloudsOn) mapEl.style.background = sky; }, (err) => {
+    edgeCloudsLoading = null; // the next switch tries again
+    console.warn("edge clouds:", err);
+  });
+}
+{
+  let saved: string | null = null;
+  try { saved = localStorage.getItem("edgeClouds"); } catch { /* none */ }
+  const asked = new URLSearchParams(location.search).has("edgeclouds");
+  setEdgeClouds(asked || (saved ? saved === "on" : !!effects.edgeClouds), false);
+}
 // finding streets and places (effects.search; search.ts)
 if (effects.search && files.search) Promise.all([import("./search.ts"), json<SearchItem[]>(files.search)]).then(([{ Search }, items]) => new Search(items, { go: goTo }));
 let lightAircraft: LightAircraft | null = null, airport: AirportTraffic | null = null, signs: Signs | null = null;
@@ -300,6 +341,9 @@ function loadAnimations() {
 }
 setTimeout(loadAnimations, 6000); // slow connection: don't wait for every tile forever
 
+// screen boxes of the labels drawn this frame (towns, sights, districts: the first one drawn keeps its place)
+const placed: Array<[number, number, number, number]> = [];
+const free = (box: [number, number, number, number]) => !placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1]);
 // biggest cities get their label first when labels would collide
 const ringArea = (r: Array<[number, number]>) => Math.abs(r.reduce((a, [y, x], i) => { const [y2, x2] = r[(i + 1) % r.length]; return a + x * y2 - x2 * y; }, 0) / 2);
 const labelOrder = [...borders].sort((a, b) => ringArea(b.rings[0]) - ringArea(a.rings[0]));
@@ -326,7 +370,6 @@ function drawBorders(dpr: number) {
   ctx.lineWidth = 3 * dpr;
   ctx.strokeStyle = "rgba(0,0,0,0.75)";
   ctx.fillStyle = "#fff";
-  const placed: Array<[number, number, number, number]> = [];
   for (const c of labelOrder) {
     if (!c.label) continue;
     const [px, py] = toScreen(c.label[1], c.label[0]);
@@ -334,11 +377,64 @@ function drawBorders(dpr: number) {
     const label = c.name_en === "Tel-Aviv" ? "Tel Aviv-Yafo" : c.name_en ?? c.name.replace(/^Gradska četvrt /, "");
     const w = ctx.measureText(label).width + 8 * dpr, hh = 16 * dpr;
     const box: [number, number, number, number] = [px - w / 2, py - hh, px + w / 2, py + 4 * dpr];
-    if (placed.some((q) => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1])) continue;
+    if (!free(box)) continue;
     placed.push(box);
     ctx.strokeText(label, px, py);
     ctx.fillText(label, px, py);
   }
+}
+
+/** fades from 0 at `a` to 1 at `b` (zoom, in screen px per art pixel; a > b fades out) */
+const ramp = (s: number, a: number, b: number) => Math.max(0, Math.min(1, (s - a) / (b - a)));
+/**
+ * Place names by zoom (s: CSS px per art pixel, 0.25 m): districts from the whole city in (s ≈ 0.008) until the
+ * streets take over (s ≈ 0.4), sights from about 4 m a pixel on (s ≈ 0.06). Sights first: closer in they matter more.
+ */
+function drawLabels(dpr: number, s: number, w: number, h: number) {
+  if (!labels.length) return;
+  const sight = ramp(s, 0.045, 0.07), district = Math.min(ramp(s, 0.006, 0.01), ramp(s, 0.5, 0.3));
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(0,0,0,0.7)";
+  ctx.fillStyle = "#fff";
+  if (sight > 0) {
+    ctx.globalAlpha = sight;
+    ctx.font = `600 ${12.5 * dpr}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.letterSpacing = "0px";
+    for (const [kind, name, y, x] of labels) {
+      if (kind !== "s") continue;
+      const [px, py] = toScreen(x, y);
+      if (px < -200 || py < -50 || px > w + 200 || py > h + 50) continue;
+      const tw = ctx.measureText(name).width, ty = py - 9 * dpr;
+      const box: [number, number, number, number] = [px - tw / 2 - 4 * dpr, ty - 14 * dpr, px + tw / 2 + 4 * dpr, py + 5 * dpr];
+      if (!free(box)) continue;
+      placed.push(box);
+      ctx.beginPath(); ctx.arc(px, py, 3.5 * dpr, 0, Math.PI * 2); // the spot: a white dot ringed in ink
+      ctx.lineWidth = 2 * dpr; ctx.stroke(); ctx.fill();
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeText(name, px, ty);
+      ctx.fillText(name, px, ty);
+    }
+  }
+  if (district > 0) {
+    ctx.globalAlpha = district;
+    ctx.font = `700 ${11.5 * dpr}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.letterSpacing = `${1.6 * dpr}px`;
+    ctx.lineWidth = 3 * dpr;
+    for (const [kind, name, y, x] of labels) {
+      if (kind !== "d") continue;
+      const [px, py] = toScreen(x, y);
+      if (px < -300 || py < -50 || px > w + 300 || py > h + 50) continue;
+      const text = name.toUpperCase(), tw = ctx.measureText(text).width;
+      const box: [number, number, number, number] = [px - tw / 2 - 6 * dpr, py - 13 * dpr, px + tw / 2 + 6 * dpr, py + 5 * dpr];
+      if (!free(box)) continue;
+      placed.push(box);
+      ctx.strokeText(text, px, py);
+      ctx.fillText(text, px, py);
+    }
+    ctx.letterSpacing = "0px";
+  }
+  ctx.globalAlpha = 1;
 }
 
 let lastT = performance.now();
@@ -381,6 +477,13 @@ function frame(t: number) {
   if (clouds && !mine?.underground) { clouds.step(dt); clouds.draw(ctx, k, tx, ty, w, hgt, px); } // over the town, under the sky
   if (cranes && !mine?.underground) { cranes.step(dt); cranes.draw(ctx, toScreen, [0, 0, w, hgt]); } // part of the sites: shown with traffic off too
   if (signs && !mine?.underground) { signs.step(dt); signs.draw(ctx, toScreen, [0, 0, w, hgt]); } // part of the buildings: shown with traffic off too
+  placed.length = 0; // label boxes of this frame: borders' names, then the labels (drawLabels)
+  const bordersOn = showBorders || k / dpr < 0.05; // borders appear automatically far out
+  const edge = edgeCloudsOn && !mine?.underground ? edgeClouds : null;
+  if (edge) { // the map's edge, under the birds and planes; the borders run on under the clouds
+    if (bordersOn) drawBorders(dpr);
+    edge.draw(ctx, k, tx, ty, w, hgt, px, dt);
+  }
   if (above) { // sky above everything: parakeets or pigeons, light aircraft, then the airliner
     if (parrots) { parrots.step(dt); parrots.draw(ctx, toScreen, k / dpr, [0, 0, w, hgt]); }
     if (pigeons) { pigeons.step(dt); pigeons.draw(ctx, toScreen, k / dpr, [0, 0, w, hgt]); }
@@ -394,7 +497,8 @@ function frame(t: number) {
   }
   mine?.draw(ctx, toScreen, px, dpr, [0, 0, w, hgt]);
   if (mark && !mine?.underground) drawMark(dpr, t);
-  if (showBorders || k / dpr < 0.05) drawBorders(dpr); // borders appear automatically far out
+  if (bordersOn && !edge) drawBorders(dpr);
+  if (!document.body.classList.contains("video") && !mine?.underground) drawLabels(dpr, k / dpr, w, hgt); // not in clips (film.ts)
   lastT = t;
   requestAnimationFrame(frame);
 }
@@ -439,6 +543,7 @@ window.addEventListener("keydown", (e) => {
   if (key === "t") showTraffic = !showTraffic;
   if (key === "p") togglePhoto();
   if (key === "v") document.body.classList.toggle("video");
+  if (key === "c") setEdgeClouds(!edgeCloudsOn, true);
 });
 if (new URLSearchParams(location.search).has("video")) document.body.classList.add("video");
 
@@ -457,10 +562,13 @@ if (preview) {
 }
 
 // Opening view, first match wins:
-//   #@x,y,zoom          deep link (global art px, viewer zoom), kept up to date while you pan
+//   #@x,y,Zx            deep link (global art px, Z art px per screen px: the same view in any window), kept up to
+//                       date while you pan; #@x,y,zoom without the x (older links) is OpenSeadragon's viewport zoom
 //   ?at=lat,lon[,km]    a place, with the screen width in km (default 1.5)
 //   #metro              the whole region with borders
 //   otherwise           the page's city (centre + width from places.ts)
+/** the hash this page last wrote (replaceState fires no hashchange, but keep it to tell links from our own updates) */
+let written = "";
 viewer.addOnceHandler("open", () => {
   base().addOnceHandler("fully-loaded-change", () => { loadAnimations(); hidePreview(false); }); // first view's tiles are drawn
   const [[y0, x0], [y1, x1]] = world.bounds;
@@ -473,7 +581,16 @@ viewer.addOnceHandler("open", () => {
   const fitZoom = Math.min(1 / (metro.width * 1.1), (vpw.y / vpw.x) / (metro.height * 1.1));
   Object.assign(viewer.viewport, { minZoomLevel: fitZoom }); // runtime option, missing from typings
 
-  const at = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+),([\d.]+)$/);
+  /** a #@ deep link: pan and zoom there; false when the hash is none */
+  const goHash = () => {
+    const at = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+),([\d.]+)(x?)$/);
+    if (!at) return false;
+    viewer.viewport.panTo(globalToViewport(Number(at[1]), Number(at[2])), true);
+    viewer.viewport.zoomTo(at[4] ? base().imageToViewportZoom(Number(at[3])) : Number(at[3]), undefined, true);
+    return true;
+  };
+  // a link pasted into the open page changes only the hash
+  window.addEventListener("hashchange", () => { if (location.hash !== written) goHash(); });
   const ll = new URLSearchParams(location.search).get("at")?.split(",").map(Number);
   /** centre on lat/lon with `widthM` metres across the screen */
   const show = (lat: number, lon: number, widthM: number) => {
@@ -481,9 +598,8 @@ viewer.addOnceHandler("open", () => {
     vp.zoomTo(base().getContentSize().x / (widthM / CAMERA.mpp), undefined, true);
     vp.panTo(globalToViewport(x, y), true);
   };
-  if (at) {
-    viewer.viewport.panTo(globalToViewport(Number(at[1]), Number(at[2])), true);
-    viewer.viewport.zoomTo(Number(at[3]), undefined, true);
+  if (goHash()) {
+    // the deep link's view
   } else if (ll && ll.length >= 2 && ll.slice(0, 3).every(Number.isFinite)) {
     show(ll[0], ll[1], (ll[2] ?? 1.5) * 1000);
   } else if (location.hash === "#metro") {
@@ -497,18 +613,24 @@ viewer.addOnceHandler("open", () => {
     if (viewer.viewport.getZoom() <= fitZoom * 1.03) viewer.viewport.panTo(metro.getCenter());
     if (location.hash === "#metro") return;
     const c = base().viewportToImageCoordinates(viewer.viewport.getCenter(true));
-    history.replaceState(null, "", `#@${Math.round(c.x + ox)},${Math.round(c.y + oy)},${viewer.viewport.getZoom(true).toFixed(2)}`);
+    written = `#@${Math.round(c.x + ox)},${Math.round(c.y + oy)},${Number(base().viewportToImageZoom(viewer.viewport.getZoom(true)).toPrecision(3))}x`;
+    history.replaceState(null, "", written);
   });
 });
 
-document.getElementById("credits")!.innerHTML = [
+// the licence credits always show (ODbL, the data licences, the reference photos, "Painted with AI"); the rest (code
+// link, makers, the public-domain mine plan) folds away until hover or a tap
+const creditLine = (cs: string[]) => cs.map((c, i) => `<span class="credit">${c}${i < cs.length - 1 ? " ·" : ""}</span>`).join(" ");
+const licenceCredits = [
   `© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>`,
   // the region's own data sources
   ...(REGION === "stuttgart"
     ? [`Datenquelle: <a href="https://www.lgl-bw.de">LGL</a>, <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> (verändert)`,
+      `Feldfrüchte: Datengrundlage: <a href="https://mlr.baden-wuerttemberg.de">MLR</a> (2025), <a href="https://www.govdata.de/dl-de/by-2-0">Datenlizenz Deutschland – Namensnennung – Version 2.0</a> (verändert)`,
       `<a href="https://opendata.stuttgart.de/dataset/luftbilder-2021">Luftbilder: Landeshauptstadt Stuttgart</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (verändert)`,
       // the painted landmarks' reference photos (CC BY authors named; all of them in ATTRIBUTION.md)
-      `Landmarks after <a href="https://github.com/krasun/isometricworld/blob/main/ATTRIBUTION.md">Wikimedia Commons photos</a> by J. Herzog, A. Praefcke, F. König, Enslin et al. (CC BY, verändert)`]
+      `Landmarks after <a href="https://github.com/krasun/isometricworld/blob/main/ATTRIBUTION.md">Wikimedia Commons photos</a> by J. Herzog, A. Praefcke, F. König, Enslin et al. (CC BY, verändert)`,
+      `Porscheplatz sculpture after a <a href="https://commons.wikimedia.org/wiki/File:Drei_wei%C3%9Fe_911er_jagen_in_den_Himmel,_Kunstwerk_vom_indischen_K%C3%BCnstler_Gerry_Judah_-_panoramio.jpg">photo by qwesy qwesy</a> (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, verändert)`]
     : REGION === "zagreb" // Otvorena dozvola: source, date of its last change, link, change notice
       ? [`<a href="https://data.zagreb.hr/dataset/zg3d-2022-3d-model-gz">Grad Zagreb, ZG3D 2022</a> (7. 5. 2025.)`,
         `<a href="https://data.gov.hr/otvorena-dozvola">Otvorena dozvola</a>, izmijenjeno`]
@@ -517,27 +639,40 @@ document.getElementById("credits")!.innerHTML = [
         : REGION === "brussels" // UrbIS 3D and the street-tree inventory are CC0: credited although they ask for nothing
           ? [`Buildings: <a href="https://datastore.brussels/web/data/dataset/e9ec2aa4-cffd-11ee-bccc-00090ffe0001">UrbIS 3D, Paradigm</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`,
             `Street trees: <a href="https://data.mobility.brussels/fr/info/trees/">Bruxelles Mobilité</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)`]
-        : REGION === "israel-center"
-          ? [`<a href="https://opendatasource.tel-aviv.gov.il/">Tel Aviv-Yafo Municipality</a>`]
-          : []), // OSM-only regions: OSM and the terrain below
+        : REGION === "munich" // CC BY 4.0: the wording the Bayerische Vermessungsverwaltung asks for, the licence, the change notice
+          ? [`Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (verändert)`]
+          : [`<a href="https://opendatasource.tel-aviv.gov.il/">Tel Aviv-Yafo Municipality</a>`]),
   `<span title="© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA">Copernicus DEM</span>`,
+  // painted regions say so (their credits in places.ts carry the label for clips too)
+  ...(REGIONS[REGION].credits.some((c) => /painted with ai/i.test(c)) ? ["Painted with AI"] : []),
+];
+// a maker's name links to their author page (web/src/authors.ts), which links on to their own site
+const maker = (slug: string, name: string) => `<a href="/authors/${slug}">${name}</a>`;
+const moreCredits = [
   // the salt mine's levels (mine.ts): Hondius's 1645 plan; the facts' sources are listed in the mine panel.
   // Every city of the region can open the mine (Kraków too), so every one credits it
   ...(files.mine ? [`Salt mine: plan by <a href="https://commons.wikimedia.org/wiki/File:Wieliczka_Salt_Mines_2.jpg">W. Hondius, 1645</a> (public domain)`] : []),
-  // painted regions say so (their credits in places.ts carry the label for clips too)
-  ...(REGIONS[REGION].credits.some((c) => /painted with ai/i.test(c)) ? ["Painted with AI"] : []),
   // the method to recreate the derived database (ODbL) and the code
   `<a href="https://github.com/krasun/isometricworld">Source</a>`,
   REGION === "stuttgart" // the Stuttgart region was built by Lukas Hermann
-    ? `Made by <a href="https://lukashermann.dev/">Lukas Hermann</a> with <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`
+    ? `Made by ${maker("lukas-hermann", "Lukas Hermann")}`
     : REGION === "zagreb" // the Zagreb region was built by Andrej Šimunaj (ZeroPointStudio)
-      ? `Made by <a href="https://zeropointstudio.io">Andrej Šimunaj</a> with <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`
+      ? `Made by ${maker("andrej-simunaj", "Andrej Šimunaj")}`
       : REGION === "wieliczka" && document.body.dataset.city === "krakow" // Kraków, a city of the Wieliczka region, by Piotr Kulpiński
-        ? `Made by <a href="https://kulpinski.dev">Piotr Kulpiński</a> with <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`
+        ? `Made by ${maker("piotr-kulpinski", "Piotr Kulpiński")}`
       : REGION === "wieliczka" // the Wieliczka region was built by Maciek Chmura
-        ? `Made by <a href="https://maciek.cloud/">Maciek Chmura</a> with <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`
+        ? `Made by ${maker("maciek-chmura", "Maciek Chmura")}`
+      : REGION === "munich" // the Munich region was built by Anthony Simon
+        ? `Made by ${maker("anthony-simon", "Anthony Simon")}`
       : REGION === "brussels" // the Brussels region was built by Vassilios Zalimidis
-        ? `Made by <a href="https://theweeklydev.com">Vassilios Zalimidis</a> with <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`
-        : `Made by <a href="https://dmytrokrasun.com">Dmytro Krasun</a>`,
+        ? `Made by ${maker("vassilios-zalimidis", "Vassilios Zalimidis")}`
+        : `Made by ${maker("dmytro-krasun", "Dmytro Krasun")}`,
+];
 // each credit stays on one line; the separator rides at the end of the previous one so no line starts with "·"
-].map((c, i, all) => `<span class="credit">${c}${i < all.length - 1 ? " ·" : ""}</span>`).join(" ");
+document.getElementById("credits")!.innerHTML = `<div class="always">${creditLine(licenceCredits)}</div><div class="lines">${creditLine(moreCredits)}</div>`;
+// touch screens have no hover: a tap on the bar (not on a link) pulls the rest up or down; a tap on the map closes it
+{
+  const credits = document.getElementById("credits")!;
+  credits.addEventListener("click", (e) => { if (!(e.target as Element).closest("a")) credits.classList.toggle("open"); });
+  document.addEventListener("pointerdown", (e) => { if (!credits.contains(e.target as Node)) credits.classList.remove("open"); });
+}

@@ -41,7 +41,16 @@ const plans = new WeakMap<Feature, SitePlan>();
 /** roads, rails and paths of the whole area (not a tile's share, so every tile plans the same site): OSM site polygons
  *  often take in a road or a track corridor, and nothing of the plan may sit on one */
 let blockers: Feature[] = [];
-export function setSiteBlockers(fs: Feature[]) { blockers = fs.filter((f) => f.l && ((f.w ?? 0) > 0 || f.k === "rail")); }
+/** each blocker's bbox [x0, y0, x1, y1]: a site skips the blockers whose box can't reach its own */
+let blockerBoxes: number[][] = [];
+export function setSiteBlockers(fs: Feature[]) {
+  blockers = fs.filter((f) => f.l && ((f.w ?? 0) > 0 || f.k === "rail"));
+  blockerBoxes = blockers.map((f) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of f.l!) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return [x0, y0, x1, y1];
+  });
+}
 
 export function sitePlan(f: Feature): SitePlan {
   const cached = plans.get(f);
@@ -52,16 +61,27 @@ export function sitePlan(f: Feature): SitePlan {
   const area = Math.abs(outer.reduce((a, [x, y], i) => { const [u, v] = outer[(i + 1) % outer.length]; return a + x * v - u * y; }, 0)) / 2;
   let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
   for (const [x, y] of outer) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
-  const near = blockers.filter((b) => b.l!.some(([x, y]) => x > bx0 - 60 && x < bx1 + 60 && y > by0 - 60 && y < by1 + 60));
-  const blocked = (x: number, y: number, clear = 3) => near.some((b) => {
-    const l = b.l!, m = (b.w ?? 3) / 2 + clear; // rails carry no width: a track and its bed
+  const near = blockers.filter((b, i) => { const [x0, y0, x1, y1] = blockerBoxes[i]; return x1 > bx0 - 60 && x0 < bx1 + 60 && y1 > by0 - 60 && y0 < by1 + 60; }).filter((b) => b.l!.some(([x, y]) => x > bx0 - 60 && x < bx1 + 60 && y > by0 - 60 && y < by1 + 60));
+  // every point tested lies in the box of the site's rings (clear ≤ 3): only segments that come that close can block it
+  let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity;
+  for (const r of f.r!) for (const [x, y] of r) { rx0 = Math.min(rx0, x); rx1 = Math.max(rx1, x); ry0 = Math.min(ry0, y); ry1 = Math.max(ry1, y); }
+  const segs: number[] = [];
+  for (const b of near) {
+    const l = b.l!, hw = (b.w ?? 3) / 2, reach = hw + 3 + 1; // rails carry no width: a track and its bed
     for (let i = 0; i + 1 < l.length; i++) {
-      const [ax, ay] = l[i], [cx, cy] = l[i + 1], ex = cx - ax, ey = cy - ay, L2 = ex * ex + ey * ey || 1;
+      const [ax, ay] = l[i], [cx, cy] = l[i + 1];
+      if (Math.max(ax, cx) + reach < rx0 || Math.min(ax, cx) - reach > rx1 || Math.max(ay, cy) + reach < ry0 || Math.min(ay, cy) - reach > ry1) continue;
+      segs.push(ax, ay, cx, cy, hw);
+    }
+  }
+  const blocked = (x: number, y: number, clear = 3) => {
+    for (let i = 0; i < segs.length; i += 5) {
+      const ax = segs[i], ay = segs[i + 1], ex = segs[i + 2] - ax, ey = segs[i + 3] - ay, L2 = ex * ex + ey * ey || 1, m = segs[i + 4] + clear;
       const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / L2));
       if (Math.hypot(x - ax - ex * t, y - ay - ey * t) < m) return true;
     }
     return false;
-  });
+  };
   const inside = (x: number, y: number) => inRing(x, y, outer) && !holes.some((r) => inRing(x, y, r)) && !blocked(x, y);
   /** distance to the fence, the fence's direction there and the way into the site */
   const edge = (x: number, y: number) => {

@@ -7,12 +7,14 @@ import * as THREE from "three";
 import { CAMERA, axes, ecefToEnu, llhToEcef, tileCamera, useRegion } from "../src/camera.ts";
 import { REGIONS } from "../src/places.ts";
 import { styleOf } from "../src/styles.ts";
-import { drawGround, enableSites, type Feature } from "./ground.ts";
+import { drawGround, enableConcrete, enableSites, type Feature } from "./ground.ts";
 import { setSiteBlockers, sitePlan, type Crane } from "./sites.ts";
 import { richBushes, richTrees } from "./trees.ts";
 import { carried, deckHeight } from "../src/bridges.ts";
 import { MINE_CAP, drawMineCap, drawMineFloor, flatMaterial, mineObjects, mineVisible, preloadMine, type MineFeature } from "./mine.ts";
 import { ZG_SPECIES } from "../src/species.ts";
+import { loadCropTextures, loadSoftGrass } from "./crops.ts";
+import { FIELD_KIND0, YARD_KINDS, YARD_SIZES, type YardItem } from "../src/yards.ts";
 
 const params = new URLSearchParams(location.search);
 const REGION = params.get("region") ?? "israel-center";
@@ -185,8 +187,10 @@ function buildGround(tx: number, ty: number, data?: TileObjects) {
   drawGround(ctx, bridges.length ? visible.filter((f) => !bridges.includes(f)) : visible, [x0, y0, x1, y1], GROUND_MPT, SHADOWS ? { b: [], t: [] } : shadows, ground, STYLED ? SHADOW : undefined, STYLED && STYLE.lawns, false, STYLED && STYLE.waterDetail, STYLED && STYLE.repaint, STYLED && STYLE.pathInk, STYLED ? STYLE.treeShadow : null);
   buildDecks(ctx, bridges, [x0, y0, x1, y1], w, h, visible.filter((f) => !f.b && f.l && (f.k === "rail" || ["highway", "street", "lane", "dirtroad"].includes(f.k))));
   if (STYLED) deckShadows(ctx, data);
+  if (YARDS) yardShadows(ctx, data?.y ?? []);
   groundTexture.needsUpdate = true;
   if (SITES) buildSites(visible.filter((f) => f.k === "construction"), [x0, y0, x1, y1], w, h);
+  if (YARDS) buildYards(data?.y ?? []);
   // terrain mesh: 5 m grid draped on the terrain, UVs into the canvas
   const step = Math.min(5, meta.step), nx = Math.ceil((x1 - x0) / step) + 1, ny = Math.ceil((y1 - y0) / step) + 1;
   const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx: number[] = [];
@@ -510,6 +514,8 @@ export interface TileObjects {
   s?: Array<[number, number, number, number, number?]>; // bushes and hedges: x, y, radius, top (preset bushes), bloom (preset gardens)
   /** LoD2 meshes: style, roof kind, roof xyz[], wall (xyz, along, above base)[], footprint, height, seed */
   m?: Array<[number, number, number[], number[], P2[], number, number, (number[] | null)?, (number[] | null)?, (number | null)?, number?, number?]>; // … osm roof, osm wall, bare (no roof furniture), storeys, façade flags (scene.ts facadeFlags)
+  /** industrial yard items (preset industrialYards, src/yards.ts): x, y, heading (deg), kind */
+  y?: YardItem[];
 }
 
 /** wall, roof colours per style (see scene.ts): bauhaus, residential, public, tower, shed, modern */
@@ -627,7 +633,42 @@ const buildingMaterial = new THREE.ShaderMaterial({
         // Stuttgart (LoD2): punched windows in plaster, sandstone, glass; roofs untextured
         light = 0.70 + 0.42 * max(dot(n, sun), 0.0) + 0.06 * n.z;
         if (vFacade.y < -100.0 && vFacade.x < 0.5) {
-          if (n.z < 0.97 && useTex > 0.5 && vColor.r > 1.6 * vColor.b) {
+          float gk = floor(vKind + 0.001);
+          if (gk > 22.5 && gk < 24.5) {
+            // preset greenhouses (learned from an AI repaint): glass with the plants showing through, Venlo ridges
+            // across a flat roof every 4 m (a lit and a shaded pane, white ridge bars); foil tunnels milky with hoop ribs
+            float a = vFacade.y < -1000.5 ? -1001.0 - vFacade.y : 0.0;
+            vec2 d = vec2(cos(a), sin(a)), q = vec2(dot(vPos.xy, d), dot(vPos.xy, vec2(-d.y, d.x)));
+            float px = length(fwidth(q)) + 1e-4;
+            if (gk > 23.5) {
+              c = vec3(0.78, 0.81, 0.85);
+              float rib = 0.5 - abs(fract(q.x / 2.6) - 0.5);
+              c *= 1.0 - 0.18 * (1.0 - smoothstep(0.05, 0.05 + px, rib));
+              c *= 0.97 + 0.06 * vnoise(q * vec2(0.06, 0.8));
+            } else {
+              // panes: green where the plants show through, pale grey-blue where the sky reflects
+              float pl = vnoise(q * 0.3) * 0.6 + 0.4 * vnoise(q * 1.1 + 5.0);
+              c = mix(vec3(0.70, 0.78, 0.79), vec3(0.45, 0.57, 0.46), 0.25 + 0.3 * pl);
+              vec2 pane;
+              if (n.z > 0.97) {
+                float t = fract(q.x / 4.0), e = min(abs(t - 0.5), min(t, 1.0 - t)) * 4.0; // metres to the ridge or gutter
+                c *= t < 0.5 ? 1.08 : 0.86;
+                c = mix(c, vec3(0.93, 0.95, 0.95), 0.75 * (1.0 - smoothstep(0.06, 0.06 + px, e)));
+                pane = vec2(0.5 - abs(fract(q.y / 1.6) - 0.5), 1.0);
+              } else {
+                // a pitched glass roof: bars down the slope every 1.6 m, purlins across every ~1.4 m up it
+                float u = dot(vPos.xy, normalize(vec2(-n.y, n.x) + 1e-6));
+                pane = vec2(0.5 - abs(fract(u / 2.0) - 0.5), 0.5 - abs(fract(vPos.z / 0.8) - 0.5));
+                // bays every 4 m along the hall, each a shade lighter or darker, a white bar between (as the AI draws Venlo bays)
+                float t = fract(q.x / 4.0);
+                c *= t < 0.5 ? 1.05 : 0.92;
+                c = mix(c, vec3(0.93, 0.95, 0.95), 0.7 * (1.0 - smoothstep(0.05, 0.05 + px, min(t, 1.0 - t) * 4.0)));
+              }
+              float bar = (1.0 - smoothstep(0.04, 0.04 + px, pane.x * 2.0)) + (1.0 - smoothstep(0.025, 0.025 + 0.5 * px, pane.y * 0.8));
+              c = mix(c, vec3(0.93, 0.95, 0.95), 0.45 * min(bar, 1.0));
+            }
+          }
+          else if (n.z < 0.97 && useTex > 0.5 && vColor.r > 1.6 * vColor.b) {
             // clay tiles: rows along the eaves, the sheet's top up the slope
             vec2 dn = normalize(n.xy), al = vec2(-dn.y, dn.x);
             vec2 uv = vec2(dot(vPos.xy, al), -dot(vPos.xy, dn) / max(n.z, 0.3)) / ROOF_M;
@@ -696,7 +737,23 @@ const buildingMaterial = new THREE.ShaderMaterial({
           float y = vFacade.y - (rows ? vGrid.y : 0.0), x = vFacade.x;
           vec3 WIN = vec3(0.24, 0.30, 0.37);
           vec3 FRAME = r5 < 0.7 ? vec3(0.95, 0.95, 0.93) : (r5 < 0.85 ? vec3(0.32, 0.32, 0.34) : vec3(0.52, 0.40, 0.29));
-          if (k <= 2) {
+          if (k == 13 || k == 14) {
+            // preset greenhouses: glazed walls on a low plinth, white mullions every 1.6 m and a transom (13);
+            // foil with hoop ribs, a door in a tunnel's end (14)
+            float px = max(fwidth(x), 1e-4);
+            if (k == 14) {
+              c = vec3(0.77, 0.80, 0.84);
+              float rib = 0.5 - abs(fract(x / 2.6) - 0.5);
+              c *= 1.0 - 0.18 * (1.0 - smoothstep(0.05, 0.05 + px, rib));
+              if (wW > 0.5 && wW < 14.0 && abs(wmid) < 1.0 && Y < 2.1) c = vec3(0.55, 0.57, 0.60);
+            } else if (Y < 0.4) c = vec3(0.80, 0.80, 0.77);
+            else {
+              c = mix(vec3(0.42, 0.56, 0.40), vec3(0.70, 0.78, 0.80), 0.7 * smoothstep(0.5, 2.4, Y) + 0.3 * vnoise(vec2(x * 0.4, Y)));
+              float m = 0.5 - abs(fract(x / 2.0) - 0.5);
+              if (m < 0.05 + px || abs(Y - 1.2) < 0.04 + px || (wE > 0.5 && abs(Y - wE) < 0.1 + px)) c = vec3(0.92, 0.94, 0.94);
+            }
+          }
+          else if (k <= 2) {
             // punched windows: floor height, bay, window size and grouping, ground floor, frames, shutters
             // Zagreb's 19th-century blocks: tall storeys, window heads, shops in most ground floors
             float FH = rows ? vGrid.x : k == 2 ? 3.8 + 0.9 * r1 : (k == 0 ? (ZGS ? 3.5 + 0.7 * r1 : 3.0 + 0.5 * r1) : 2.75 + 0.35 * r1);
@@ -1070,6 +1127,7 @@ scene.add(objects);
 // come from the turned sheet in the heading closest to theirs on screen. Hillshade damped over the site. Hidden
 // from the height, foreground and shadow passes.
 const SITES = STYLED && STYLE.constructionSites;
+if (STYLED && STYLE.concreteYards) enableConcrete();
 const sites = new THREE.Group(), siteObjects = new THREE.Group();
 sites.add(siteObjects);
 scene.add(sites);
@@ -1171,6 +1229,123 @@ function buildSites(fs: Feature[], [x0, y0, x1, y1]: number[], w: number, h: num
     g.setAttribute("position", new THREE.Float32BufferAttribute(fenceMesh, 3));
     cranes.add(new THREE.Mesh(g, fenceMaterial));
   }
+}
+
+// ---- industrial yards (preset industrialYards) ---------------------------------------------------------------
+// The plan comes with the tile (scene.ts, src/yards.ts); each item a sprite of style/textures/yard-sprites.png (cut from
+// AI drawings over exact box guides, every 10° of heading in the camera's frame) in the heading nearest its own. The
+// quad stands at the item's ground centre, pulled towards the camera until its bottom edge meets the ground (no shift
+// on screen in the orthographic camera), so the ground and whatever stands nearer hide it. Hidden from the height,
+// foreground and shadow passes with the sites; soft footprint shadows on the ground canvas.
+const YARDS = STYLED && (STYLE.industrialYards || STYLE.crops); // the farm fields' machines and bales are drawn the same way
+const yardObjects = new THREE.Group(), DOCK = YARD_KINDS.indexOf("dock");
+sites.add(yardObjects);
+/** sprites per kind: [heading in the camera frame (deg, ccw from camera right), x, y, w, h, anchor x, anchor y] (sheet px) */
+type YardSheet = { tex: THREE.Texture; size: number[]; ppm: number; sprites: Record<string, number[][]>; mat?: THREE.ShaderMaterial };
+/** the yard's sheet (kinds before FIELD_KIND0) and the farm fields' (preset crops) */
+const yardSheets: Array<YardSheet & { kinds: (k: number) => boolean }> = [];
+async function loadYardSheet(file: string, kinds: (k: number) => boolean) {
+  const tex = await sheet(`${file}.png`);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  yardSheets.push({ tex, kinds, ...(await (await fetch(`/textures/${file}.json`)).json()) });
+}
+if (STYLED && STYLE.industrialYards) await loadYardSheet("yard-sprites", (k) => k < FIELD_KIND0);
+if (STYLED && STYLE.crops) await Promise.all([loadYardSheet("field-sprites", (k) => k >= FIELD_KIND0), loadCropTextures()]);
+if (STYLED && STYLE.softGrass) await loadSoftGrass();
+/** a yard sprite writes the depth of the near face of its item's box (YARD_SIZES, turned to its heading): a flat quad
+ *  leans back with the view, and a tall item's top would poke through the wall of a hall behind it */
+const yardMaterial = new THREE.ShaderMaterial({
+  vertexShader: /* glsl */ `
+    attribute vec3 boxC; attribute vec2 boxU; attribute vec3 boxE;
+    varying vec2 vUv; varying vec3 vW; varying vec3 vC; varying vec2 vU; varying vec3 vE;
+    void main() { vUv = uv; vW = position; vC = boxC; vU = boxU; vE = boxE; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D map; uniform vec3 viewDir; uniform mat4 viewProj;
+    varying vec2 vUv; varying vec3 vW; varying vec3 vC; varying vec2 vU; varying vec3 vE;
+    void main() {
+      vec4 c = texture2D(map, vUv); if (c.a < 0.5) discard;
+      // the ray through this pixel in the box's frame (x along the heading, y across, z up from the ground)
+      vec3 p = vW - vC; vec2 n = vec2(-vU.y, vU.x);
+      vec3 o = vec3(dot(p.xy, vU), dot(p.xy, n), p.z), d = vec3(dot(viewDir.xy, vU), dot(viewDir.xy, n), viewDir.z);
+      // depth of the box's face that turns most towards the camera, 0.3 m nearer (the drawings sit in their boxes only
+      // to a few pixels): one plane, so the ink pass (depth creases) outlines only the silhouette, and the whole box lies
+      // behind it, so no part sinks into a wall or the ground behind
+      // and leaning towards the camera at its foot (1.5 m out at the ground), so the ground never covers the bottom row
+      bool side = abs(d.y) >= abs(d.x);
+      float sg = side ? -sign(d.y) : -sign(d.x), a0 = sg * (side ? o.y : o.x), ad = sg * (side ? d.y : d.x), e = side ? vE.y : vE.x;
+      float k = 4.0 / max(vE.z, 1.0), t = (e + 4.3 - a0 - k * o.z) / (ad + k * d.z);
+      vec4 q = viewProj * vec4(vW + viewDir * t, 1.0);
+      gl_FragDepth = q.z / q.w * 0.5 + 0.5;
+      gl_FragColor = vec4(c.rgb, 1.0);
+    }`,
+  uniforms: { map: { value: null as THREE.Texture | null }, viewDir: { value: new THREE.Vector3() }, viewProj: { value: new THREE.Matrix4() } },
+});
+function buildYards(items: YardItem[]) {
+  yardObjects.children.forEach((o: any) => o.geometry?.dispose());
+  yardObjects.clear();
+  for (const s of yardSheets) yardMesh(s, items.filter((it) => s.kinds(it[3])));
+}
+function yardMesh(yardSheet: YardSheet, items: YardItem[]) {
+  if (!items.length) return;
+  const { right: R, up: U, dir: D } = axes(), cam = (Math.atan2(R[1], R[0]) * 180) / Math.PI, { ppm, size: [SW, SH] } = yardSheet;
+  const pos: number[] = [], uv: number[] = [], bc: number[] = [], bu: number[] = [], be: number[] = [];
+  for (const [x, y, heading, kind] of items) {
+    const list = yardSheet.sprites[YARD_KINDS[kind]];
+    if (!list?.length) continue;
+    const yaw = (((heading - cam) % 360) + 360) % 360, off = (a: number) => Math.abs(((a - yaw + 540) % 360) - 180);
+    const [sa, sx, sy, sw, sh, ax, ay] = list.reduce((b, s) => (off(s[0]) < off(b[0]) ? s : b));
+    // the rest of the angle the sprite misses, turned on screen about its ground point (a ground heading's screen angle:
+    // the camera's forward axis foreshortened by the view's pitch), so it runs along its swath or row exactly
+    const scr = (deg: number) => Math.atan2(Math.sin((deg * Math.PI) / 180) * Math.abs(D[2]), Math.cos((deg * Math.PI) / 180));
+    const dr = ((scr(yaw) - scr(sa) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, cr = Math.cos(dr), sr = Math.sin(dr);
+    const k = (sh - ay) / ppm + 0.05, z = ground(x, y), P = [x - D[0] * k, y - D[1] * k, z - D[2] * k];
+    const c = (a0: number, b0: number) => { const a = a0 * cr - b0 * sr, b = a0 * sr + b0 * cr; return [P[0] + R[0] * a + U[0] * b, P[1] + R[1] * a + U[1] * b, P[2] + R[2] * a + U[2] * b]; };
+    const a0 = -ax / ppm, a1 = (sw - ax) / ppm, b0 = -(sh - ay) / ppm, b1 = ay / ppm;
+    const q = [c(a0, b0), c(a1, b0), c(a1, b1), c(a0, b1)];
+    const u0 = sx / SW, u1 = (sx + sw) / SW, v0 = 1 - (sy + sh) / SH, v1 = 1 - sy / SH, t = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    const [l, w, h] = YARD_SIZES[kind], hr = (heading * Math.PI) / 180;
+    for (const v of [0, 1, 2, 0, 2, 3]) { pos.push(...q[v]); uv.push(...t[v]); bc.push(x, y, z); bu.push(Math.cos(hr), Math.sin(hr)); be.push(l / 2, w / 2, h); }
+  }
+  if (!pos.length) return;
+  const mat = yardSheet.mat ??= yardSheets.length > 1 ? yardMaterial.clone() : yardMaterial; // one per sheet: its own texture
+  mat.uniforms.map.value = yardSheet.tex;
+  mat.uniforms.viewDir.value.set(D[0], D[1], D[2]).normalize();
+  const mesh = spriteMesh(pos, uv, mat);
+  mesh.onBeforeRender = (_r, _s, cam) => { mat.uniforms.viewProj.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); };
+  mesh.geometry.setAttribute("boxC", new THREE.Float32BufferAttribute(bc, 3));
+  mesh.geometry.setAttribute("boxU", new THREE.Float32BufferAttribute(bu, 2));
+  mesh.geometry.setAttribute("boxE", new THREE.Float32BufferAttribute(be, 3));
+  yardObjects.add(mesh);
+}
+/** each yard item's footprint and a copy nudged away from the sun, softly, onto the ground canvas (ENU metres) */
+function yardShadows(ctx: CanvasRenderingContext2D, items: YardItem[]) {
+  if (!items.length) return;
+  ctx.save();
+  ctx.filter = `blur(${(0.3 / GROUND_MPT).toFixed(1)}px)`;
+  ctx.fillStyle = "rgba(40,40,48,0.32)";
+  ctx.beginPath();
+  for (const [x, y, heading, kind] of items) {
+    if (kind === DOCK) continue;
+    const [l, w, h] = YARD_SIZES[kind], a = (heading * Math.PI) / 180, u = [Math.cos(a), Math.sin(a)], L = Math.min(1.2, h * 0.3);
+    for (const [dx, dy] of [[0, 0], [SHADOW[0] * L, SHADOW[1] * L]]) {
+      const pt = (s: number, t: number): P2 => [x + dx + u[0] * s - u[1] * t, y + dy + u[1] * s + u[0] * t];
+      const ps = [pt(-l / 2, -w / 2), pt(l / 2, -w / 2), pt(l / 2, w / 2), pt(-l / 2, w / 2)];
+      ctx.moveTo(...ps[0]); for (const p of ps.slice(1)) ctx.lineTo(...p); ctx.closePath();
+    }
+  }
+  ctx.fill("nonzero");
+  ctx.restore();
+  // loading doors: two yellow guide lines out from each door, a lorry's width apart
+  ctx.save();
+  ctx.strokeStyle = "#e2b92c"; ctx.lineWidth = 0.18; ctx.lineCap = "butt";
+  ctx.beginPath();
+  for (const [x, y, heading, kind] of items) {
+    if (kind !== DOCK) continue;
+    const a = (heading * Math.PI) / 180, n = [Math.cos(a), Math.sin(a)], e = [-n[1], n[0]];
+    for (const t of [-1.55, 1.55]) { ctx.moveTo(x + n[0] * 0.6 + e[0] * t, y + n[1] * 0.6 + e[1] * t); ctx.lineTo(x + n[0] * 13 + e[0] * t, y + n[1] * 13 + e[1] * t); }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** the site's mobile fence (as AI repaints draw it): 3.5 m mesh panels between dark posts on orange feet, a rail at the
@@ -1827,12 +2002,14 @@ function addMeshes(data: TileObjects, pos: number[], nor: number[], col: number[
     // Zagreb's style 6 is its prefab slabs (shader ZG), not monumental walls
     const monumental = style === 6 && !ZG;
     // hand-modelled / LOOKS landmarks, churches, car parks (style 12): no roof furniture
-    const green = roofKind % 10 === 6, deck = style === 12, landmark = (style === 4 && !!osmRoof) || !!bare || monumental || deck;
+    // greenhouses (styles 13 glass, 14 foil; preset greenhouses in scene.ts): the shader draws their roofs, no furniture or eaves
+    const glasshouse = style === 13 || style === 14;
+    const green = roofKind % 10 === 6, deck = style === 12, landmark = (style === 4 && !!osmRoof) || !!bare || monumental || deck || glasshouse;
     let deckZ = -Infinity;
     const planes: Plane[] = [];
     // preset flatRoofDetail: the building's long axis (its longest footprint edge, mod 180°) for the roof's sheets
     let flatAxis: number | null = null;
-    if (STYLE.flatRoofDetail && !deck && bare !== 4) { // bare 4: graves (graves.ts), plain tops
+    if ((STYLE.flatRoofDetail || glasshouse) && !deck && bare !== 4) { // bare 4: graves (graves.ts), plain tops
       let best = 0;
       for (let i = 0; i < footprint.length; i++) {
         const [ax, ay] = footprint[i], [bx, by] = footprint[(i + 1) % footprint.length], L = Math.hypot(bx - ax, by - ay);
@@ -1846,7 +2023,7 @@ function addMeshes(data: TileObjects, pos: number[], nor: number[], col: number[
       n.normalize();
       if (n.z < 0) n.negate();
       const r = n.z > 0.97 ? flatRoof : tileRoof; // planes within ~14° of level are flat roofs
-      const fy = n.z > 0.97 && flatAxis !== null ? -1001 - flatAxis : -1000; // preset flatRoofDetail: the axis to the shader
+      const fy = (n.z > 0.97 || glasshouse) && flatAxis !== null ? -1001 - flatAxis : -1000; // preset flatRoofDetail: the axis to the shader
       for (const v of [a, b, c]) { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); col.push(...r); fac.push(0, fy); kin.push(kind); }
       if (deck && n.z > 0.97 && area > 1) deckZ = Math.max(deckZ, a.z, b.z, c.z);
       if (landmark || area < 0.01 || n.z < 0.3) continue;
@@ -1857,7 +2034,7 @@ function addMeshes(data: TileObjects, pos: number[], nor: number[], col: number[
       pl.tris.push([a.x, a.y, b.x, b.y, c.x, c.y]); pl.area += area;
     }
     if (planes.length) roofFurniture({ pos, nor, col, fac, kin }, planes, footprint, wall, style, green, w, rnd);
-    if (STYLE.eaves && !bare && wall.length) eaves({ pos, nor, col, fac, kin }, roof, wall, tileRoof, kind, seed, STYLE.eaves);
+    if (STYLE.eaves && !bare && !glasshouse && wall.length) eaves({ pos, nor, col, fac, kin }, roof, wall, tileRoof, kind, seed, STYLE.eaves);
     const frames = monumental ? wallFrames(wall) : null;
     const facts = !frames && (storeys || flags || STYLE.wholeWindows) ? wallFacts(wall, storeys ?? 0, flags ?? 0) : null; // window rows, doors
     if (deck && deckZ > -Infinity) parkingDeck({ pos, nor, col, fac, kin }, footprint, deckZ, rnd);

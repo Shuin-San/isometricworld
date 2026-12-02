@@ -7,6 +7,7 @@
 import * as stuttgart from "./landmarks/stuttgart.ts";
 import { graduationTower } from "./landmarks/structures.ts";
 import * as wieliczka from "./landmarks/wieliczka.ts";
+import * as munich from "./landmarks/munich.ts";
 import { CLAD, lathe, type P2, type Piece } from "./landmarks/shapes.ts";
 
 export { lathe, type Piece };
@@ -78,7 +79,7 @@ export const LOOKS: Record<string, Record<string, string>> = { ...stuttgart.LOOK
 /** Colonnades carved into LoD2 blocks (arcade). */
 export const ARCADES: Record<string, Arcade> = { ...stuttgart.ARCADES };
 /** Towers and monuments replaced as a whole: model at the centre of the OSM outline, standing on `base`. */
-export const TOWERS: Record<string, (c: P2, base: number) => Piece[]> = { ...stuttgart.TOWERS };
+export const TOWERS: Record<string, (c: P2, base: number) => Piece[]> = { ...stuttgart.TOWERS, ...munich.TOWERS };
 /** Additions on top of a LoD2 building: model at its highest roof point inside the OSM outline (centre of that top face). */
 export const TOPS: Record<string, (c: P2, top: number, headingDeg: number) => Piece[]> = { ...stuttgart.TOPS };
 

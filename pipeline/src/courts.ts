@@ -8,9 +8,10 @@ import { CLAD, type P2, type Piece, prism } from "./landmarks/shapes.ts";
 
 const MESH = [0.22, 0.23, 0.25], TAPE = [0.95, 0.95, 0.93], POST = [0.20, 0.32, 0.24];
 
-export function nets3d(courts: number[], ground: (x: number, y: number) => number): Piece[] {
+/** pieces gathered per 100 m cell and kind */
+function cellPieces() {
   const cells = new Map<string, Piece>();
-  const pieceFor = (x: number, y: number, kind: string, colour: number[]) => {
+  const pieceFor = (x: number, y: number, kind: string, colour: number[], ground: (x: number, y: number) => number) => {
     const cx = Math.floor(x / 100), cy = Math.floor(y / 100), key = `${cx}_${cy}_${kind}`;
     let p = cells.get(key);
     if (!p) {
@@ -20,6 +21,11 @@ export function nets3d(courts: number[], ground: (x: number, y: number) => numbe
     }
     return p;
   };
+  return { pieceFor, all: () => [...cells.values()] };
+}
+
+export function nets3d(courts: number[], ground: (x: number, y: number) => number): Piece[] {
+  const { pieceFor: cell, all } = cellPieces(), pieceFor = (x: number, y: number, kind: string, colour: number[]) => cell(x, y, kind, colour, ground);
   for (let q = 0; q < courts.length; q += 5) {
     const [cx, cy, ux, uy, s] = courts.slice(q, q + 5), n = 5.485 * s + 0.9 * s, z = ground(cx, cy);
     // a rectangle in court axes (a along the court, b across) to map metres
@@ -30,7 +36,32 @@ export function nets3d(courts: number[], ground: (x: number, y: number) => numbe
     prism(tape, rect(-0.09, -n, 0.09, n), z - tape.base + 0.85, z - tape.base + 1.0);
     for (const e of [-1, 1]) prism(post, rect(-0.12, e * n - 0.12, 0.12, e * n + 0.12), z - post.base - 0.05, z - post.base + 1.07);
   }
-  return [...cells.values()];
+  return all();
+}
+
+const FRAME = [1, 1, 0.98], NET = [0.86, 0.88, 0.88];
+/**
+ * Football goals in 3D (preset pitchMarkings; page/ground.ts pitchGoals, 7 numbers per goal): two posts and a crossbar,
+ * 0.3 m thick (thicker than life, so they hold at the render's scale), and the net as a light wedge from the bar back to the ground, stepped.
+ * The ground draws the shadows (goalShadows).
+ */
+export function goals3d(goals: number[], ground: (x: number, y: number) => number): Piece[] {
+  const { pieceFor, all } = cellPieces();
+  for (let q = 0; q < goals.length; q += 7) {
+    const [x, y, ex, ey, g, h, d] = goals.slice(q, q + 7), z = ground(x, y);
+    // a rectangle in goal axes (a out of the pitch, b along the goal line) to map metres
+    const rect = (a0: number, b0: number, a1: number, b1: number): P2[] =>
+      ([[a0, b0], [a1, b0], [a1, b1], [a0, b1]] as P2[]).map(([a, b]) => [x + a * ex - b * ey, y + a * ey + b * ex]);
+    const frame = pieceFor(x, y, "goal", FRAME, ground), net = pieceFor(x, y, "goalnet", NET, ground);
+    for (const e of [-1, 1]) prism(frame, rect(-0.15, e * g - 0.15, 0.15, e * g + 0.15), z - frame.base - 0.05, z - frame.base + h);
+    prism(frame, rect(-0.15, -g - 0.15, 0.15, g + 0.15), z - frame.base + h - 0.3, z - frame.base + h);
+    const steps = 5;
+    if (d > 0.3) for (let i = 0; i < steps; i++) {
+      const a0 = 0.15 + ((d - 0.15) * i) / steps, a1 = 0.15 + ((d - 0.15) * (i + 1)) / steps;
+      prism(net, rect(a0, -g + 0.05, a1, g - 0.05), z - net.base - 0.05, z - net.base + h * (1 - (i + 0.5) / steps) * 0.95);
+    }
+  }
+  return all();
 }
 
 /**
