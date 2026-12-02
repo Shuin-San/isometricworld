@@ -49,7 +49,7 @@ Map data © OpenStreetMap contributors · Terrain: Copernicus DEM © DLR, Airbus
 
 [![Brussels](video/brussels.gif)](https://isometriccity.com/brussels)
 
-Seventh city: **[Brussels](https://isometriccity.com/brussels)** (`/brussels`), by [Vassilios Zalimidis](https://theweeklydev.com): the whole
+Seventh city: **[Brussels](https://isometriccity.com/brussels)** (`/brussels`), by [Vassilios Zalimidis](https://zalimidis.dev): the whole
 Brussels-Capital Region (its 19 communes) from the region's UrbIS 3D model and OpenStreetMap, with Bruxelles
 Mobilité's street trees and STIB's trams, drawn procedurally. Full-quality clip: [`video/brussels.mp4`](video/brussels.mp4).
 Map data © OpenStreetMap contributors · Buildings: UrbIS 3D, Paradigm (CC0) · Street trees: Bruxelles Mobilité

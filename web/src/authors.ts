@@ -148,15 +148,17 @@ export const AUTHORS: Record<string, Author> = {
     cities: [{ slug: "tbilisi", title: "Tbilisi" }],
   },
   "vassilios-zalimidis": {
-    name: "Vassilios Zalimidis", url: "https://theweeklydev.com",
-    role: "Software developer, The Weekly Dev",
+    name: "Vassilios Zalimidis", url: "https://zalimidis.dev",
+    role: "Full-stack developer, founder of The Weekly Dev",
     bio: [
-      "Vassilios runs The Weekly Dev, a software studio in Brussels that designs and builds web applications, SaaS platforms and internal tools for startups, agencies and businesses across Belgium and Europe.",
-      "He works in TypeScript, React, Next.js, Node.js and PostgreSQL, directly with the clients whose products he builds.",
+      "Vassilios is a full-stack TypeScript developer in Brussels, working with React, Next.js and Node.js. Vassilios runs The Weekly Dev SRL and builds SaaS products end to end, with most care for apps that are fast, reliable and easy to use.",
+      "Before that: full-stack and React work at Sopra Steria in Belgium and Luxembourg, and frontend development at Derbigum.",
     ],
-    social: { github: "https://github.com/Shuin-San" },
+    social: { x: "https://x.com/zalimidis", github: "https://github.com/Shuin-San", linkedin: "https://www.linkedin.com/in/vassilioszalimidis/" },
     projects: [
-      { name: "The Weekly Dev", url: "https://theweeklydev.com", text: "Software and SaaS development in Brussels." },
+      { name: "Centrikos", url: "https://centrikos.com", text: "Projects and tasks, with client portals that keep clients in the loop." },
+      { name: "Wkly Links", url: "https://wkly.link", text: "A privacy-first link shortener with passwords, expiry dates and analytics." },
+      { name: "The Weekly Dev", url: "https://theweeklydev.com", text: "Weekly dev tips, tutorials and insights for developers." },
     ],
     cities: [{ slug: "brussels", title: "Brussels" }],
   },
