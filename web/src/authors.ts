@@ -131,6 +131,20 @@ export const AUTHORS: Record<string, Author> = {
     ],
     cities: [{ slug: "bratislava", title: "Bratislava", href: "https://bratislava.jantursky.com/" }],
   },
+  "jaba-shavishvili": {
+    name: "Jaba Shavishvili", url: "https://beatchild.github.io/fonoteka/",
+    role: "Builder of Fonoteka, an archive of Georgian music",
+    bio: [
+      "Jaba builds web tools around music. As Beatchild he curates Fonoteka, an interactive archive of Georgian music in Georgian and English, from 1920 to today: more than 4,700 artists and ensembles and 10,000 releases, with a studio of tools for musicians and labels.",
+      "He built Tbilisi for this project from open data: the city along the Mtkvari on its hills, with the metro, the trains and the funicular running.",
+    ],
+    social: { github: "https://github.com/Beatchild" },
+    projects: [
+      { name: "Fonoteka", url: "https://beatchild.github.io/fonoteka/", text: "An interactive archive of Georgian music, 1920 to today." },
+      { name: "Exotica Décollage", text: "A generative plunderphonics studio in the browser." },
+    ],
+    cities: [{ slug: "tbilisi", title: "Tbilisi" }],
+  },
 };
 
 /** the makers of a city, by city slug */

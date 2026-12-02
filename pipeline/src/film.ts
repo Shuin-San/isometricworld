@@ -112,6 +112,15 @@ const FILMS: Record<string, Film> = {
     { at: [50.0471, 19.9467], scale: 0.6, hold: 1.4, note: "the Vistula: the Bernatek footbridge to Podgórze" },
     { at: [50.0585, 19.9365], scale: 0.12, hold: 2.4, out: 0, title: true, note: "the Old Town in its Planty ring, the Vistula (title)" },
   ] },
+  // the clip (--city tbilisi --seconds 9): the sulphur baths under Narikala, the Bridge of Peace and Rike Park,
+  // Freedom Square, the city. Poses are art px of the search index (on the ground at each
+  // place's own height: the old town lies well off groundH)
+  tbilisi: { settle: true, moveZoomOut: 0.4, shots: [
+    { at: [2650, 330], px: true, scale: 0.55, hold: 1.2, note: "Abanotubani: the sulphur baths under Narikala fortress" },
+    { at: [2450, -1000], px: true, scale: 0.65, hold: 1.0, note: "the Bridge of Peace over the Mtkvari, Rike Park" },
+    { at: [0, -1310], px: true, scale: 0.75, hold: 1.0, note: "Freedom Square: the St George column, the start of Rustaveli Avenue" },
+    { at: [900, -2500], px: true, scale: 0.08, hold: 2.0, out: 0, title: true, note: "the city along the Mtkvari, Mtatsminda above it (title)" },
+  ] },
   // the README clip (--city munich --seconds 12): the test patch (marienplatz) until the city is rendered
   munich: { settle: true, moveZoomOut: 0.4, shots: [
     { at: [48.13730, 11.57560], scale: 0.85, hold: 1.4, note: "Marienplatz: the Neues Rathaus and its tower, the Mariensäule, pigeons" },

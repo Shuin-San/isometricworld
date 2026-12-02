@@ -636,6 +636,7 @@ const licenceCredits = [
         `<a href="https://data.gov.hr/otvorena-dozvola">Otvorena dozvola</a>, izmijenjeno`]
       : REGION === "wieliczka" // GUGiK (PZGiK material, CC BY 4.0) requires this notice: "prepared from the national geodetic and cartographic resource"
         ? [`Opracowano na podstawie materiałów państwowego zasobu geodezyjnego i kartograficznego (<a href="https://www.geoportal.gov.pl/">GUGiK</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)`]
+        : REGION === "tbilisi-north" ? [] // OSM and Copernicus only
         : REGION === "munich" // CC BY 4.0: the wording the Bayerische Vermessungsverwaltung asks for, the licence, the change notice
           ? [`Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de">www.geodaten.bayern.de</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (verändert)`]
           : [`<a href="https://opendatasource.tel-aviv.gov.il/">Tel Aviv-Yafo Municipality</a>`]),
@@ -661,7 +662,9 @@ const moreCredits = [
         ? `Made by ${maker("maciek-chmura", "Maciek Chmura")}`
       : REGION === "munich" // the Munich region was built by Anthony Simon
         ? `Made by ${maker("anthony-simon", "Anthony Simon")}`
-        : `Made by ${maker("dmytro-krasun", "Dmytro Krasun")}`,
+        : REGION === "tbilisi-north" // the Tbilisi region was built by Jaba Shavishvili
+          ? `Made by ${maker("jaba-shavishvili", "Jaba Shavishvili")}`
+          : `Made by ${maker("dmytro-krasun", "Dmytro Krasun")}`,
 ];
 // each credit stays on one line; the separator rides at the end of the previous one so no line starts with "·"
 document.getElementById("credits")!.innerHTML = `<div class="always">${creditLine(licenceCredits)}</div><div class="lines">${creditLine(moreCredits)}</div>`;
