@@ -4,7 +4,8 @@
  * Not real trips, but they behave: each vehicle keeps a safe gap to the one ahead in its lane,
  * takes turns at junctions (approaches alternate like lights), slows for turns, and its cruising
  * speed drifts so traffic flows unevenly. Lanes come from the same widths the ground was drawn
- * with, so vehicles stay on the asphalt. Hidden where the road is behind buildings or trees.
+ * with, so vehicles stay on the asphalt. Under trees and behind houses the foreground layer (foreground.ts) is drawn
+ * back over them; under bridges they fade out.
  *
  * Only the roads in and around the view are populated (a whole region has far too many roads for one
  * fixed fleet): twice a second (sim time, so film renders stay deterministic) vehicles that left that zone

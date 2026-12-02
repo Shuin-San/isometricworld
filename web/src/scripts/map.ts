@@ -179,7 +179,7 @@ let traffic: Traffic | null = null, cats: Cats | null = null, parrots: Parrots |
 let pecking: PeckingPigeons | null = null;
 /** Kraków's dorożki round Rynek Główny (life.carriages; carriages.ts) */
 let carriages: Carriages | null = null;
-/** what stands higher than a car, drawn back over the vehicles (life.foreground; AVIF only) */
+/** what stands higher than a car, drawn back over the vehicles (export.ts "fg"; AVIF only) */
 let foreground: Foreground | null = null;
 if (modern && files["tiles-fg"]) json<FgIndex>(files["tiles-fg"]).then((index) => {
   foreground = new Foreground(index, (z, x, y, v) => `${BASE}/tiles/fg/${z}/${x}/${y}.${EXT}?v=${v}`, TS, NZ, world.min_zoom);
