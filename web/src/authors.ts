@@ -147,6 +147,19 @@ export const AUTHORS: Record<string, Author> = {
     ],
     cities: [{ slug: "tbilisi", title: "Tbilisi" }],
   },
+  "vassilios-zalimidis": {
+    name: "Vassilios Zalimidis", url: "https://theweeklydev.com",
+    role: "Software developer, The Weekly Dev",
+    bio: [
+      "Vassilios runs The Weekly Dev, a software studio in Brussels that designs and builds web applications, SaaS platforms and internal tools for startups, agencies and businesses across Belgium and Europe.",
+      "He works in TypeScript, React, Next.js, Node.js and PostgreSQL, directly with the clients whose products he builds.",
+    ],
+    social: { github: "https://github.com/Shuin-San" },
+    projects: [
+      { name: "The Weekly Dev", url: "https://theweeklydev.com", text: "Software and SaaS development in Brussels." },
+    ],
+    cities: [{ slug: "brussels", title: "Brussels" }],
+  },
 };
 
 /** the makers of a city, by city slug */
